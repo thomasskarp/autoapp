@@ -272,7 +272,7 @@ export async function generateLeadIntelligence(params: {
     : 'No hay mensajes previos registrados aún.'
 
   const prompt = `Eres el Director Comercial y Copiloto de Ventas IA de una concesionaria de autos en Argentina.
-Analiza el siguiente prospecto (lead) y su historial de conversaciones (WhatsApp / CRM) para calificarlo y generar la estrategia de cierre óptima.
+Analiza el siguiente prospecto (lead) y su historial de conversaciones (WhatsApp / ARM) para calificarlo y generar la estrategia de cierre óptima.
 
 INFORMACIÓN DEL PROSPECTO:
 - Nombre: ${lead.Nombre_Cliente || 'Cliente'}

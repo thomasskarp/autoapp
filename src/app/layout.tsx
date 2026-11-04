@@ -17,7 +17,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "AutoApp — Software para Agencias de Autos",
-  description: "ERP + CRM profesional para agencias de autos. Gestioná tu stock, leads y publicaciones desde un solo lugar.",
+  description: "ERP + ARM profesional para agencias de autos. Gestioná tu stock, leads y publicaciones desde un solo lugar.",
   other: {
     'darkreader-lock': 'darkreader-lock',
   },

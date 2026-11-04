@@ -309,7 +309,7 @@ export function CRMConnectionsModal({ isOpen, onClose }: Props) {
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-black text-white tracking-wide">
-                  Conexión de Cuentas y Canales CRM
+                  Conexión de Cuentas y Canales ARM
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/30">
                   En Vivo
@@ -575,7 +575,7 @@ export function CRMConnectionsModal({ isOpen, onClose }: Props) {
                     </span>
                   </div>
                   <p className="text-xs text-[#8B8FA8] mt-1 leading-relaxed">
-                    Sincroniza y responde preguntas de compradores de MercadoLibre en tiempo real directo desde el CRM.
+                    Sincroniza y responde preguntas de compradores de MercadoLibre en tiempo real directo desde el ARM.
                   </p>
                 </div>
               </div>

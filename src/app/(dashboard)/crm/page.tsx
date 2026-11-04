@@ -31,7 +31,7 @@ export default async function CRMPage() {
   return (
     <div className="flex flex-col h-full overflow-y-auto">
       <Header
-        title="CRM"
+        title="ARM"
         titleAddon={
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1A1D28] border border-[#2A2F45] text-[#8B8FA8] hover:text-white transition-colors cursor-pointer">
             <Settings size={14} />

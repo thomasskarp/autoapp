@@ -165,7 +165,7 @@ async function handleSync(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: `Sincronización completada. Se centralizaron ${totalSynced} chats/consultas pendientes en el CRM.`,
+      message: `Sincronización completada. Se centralizaron ${totalSynced} chats/consultas pendientes en el ARM.`,
       totalSynced,
       leads: syncedLeads
     })

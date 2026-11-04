@@ -564,7 +564,7 @@ export function LeadDetail({ lead, onClose, onStageChange, onLeadUpdated }: Prop
             <div className="p-3 rounded-xl bg-[#121622] border border-[#1F2337] flex items-center gap-2.5">
               <User size={16} className="text-[#A78BFA]" />
               <div>
-                <span className="text-[10px] text-[#8B8FA8] uppercase font-bold block">Ingreso al CRM</span>
+                <span className="text-[10px] text-[#8B8FA8] uppercase font-bold block">Ingreso al ARM</span>
                 <span className="text-xs font-bold text-white">{timeAgo(currentLead.created_at)}</span>
               </div>
             </div>

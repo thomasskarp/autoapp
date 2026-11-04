@@ -189,9 +189,9 @@ export function CrmVehiclesClient({ vehicles }: Props) {
             type="button"
             onClick={() => setShowConnectionsModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#141824] hover:bg-[#1F2337] border border-[#252A3D] text-[#A0A5BD] hover:text-white transition-all cursor-pointer"
-            title="Configurar Cuentas y Canales CRM">
+            title="Configurar Cuentas y Canales ARM">
             <Settings size={15} className="text-[#FACC15]" />
-            <span>Cuentas CRM</span>
+            <span>Cuentas ARM</span>
           </button>
         </div>
 
@@ -316,7 +316,7 @@ export function CrmVehiclesClient({ vehicles }: Props) {
                             <button
                               type="button"
                               onClick={() => setSelectedVehicleForCrm(v)}
-                              title={`Acceder al CRM de ${vehicleName(v)}`}
+                              title={`Acceder al ARM de ${vehicleName(v)}`}
                               className="text-xs font-extrabold px-3.5 py-2 rounded-xl transition-all shadow-md flex items-center gap-1.5 hover:scale-105 active:scale-95 cursor-pointer"
                               style={{
                                 background: '#FACC15',
@@ -324,7 +324,7 @@ export function CrmVehiclesClient({ vehicles }: Props) {
                                 border: 'none'
                               }}>
                               <Users size={14} />
-                              <span>CRM</span>
+                              <span>ARM</span>
                             </button>
                           </div>
                         </div>
@@ -417,7 +417,7 @@ export function CrmVehiclesClient({ vehicles }: Props) {
                               <button
                                 type="button"
                                 onClick={() => setSelectedVehicleForCrm(v)}
-                                title={`Acceder al CRM de ${vehicleName(v)}`}
+                                title={`Acceder al ARM de ${vehicleName(v)}`}
                                 className="text-xs sm:text-sm font-extrabold px-4 py-2 rounded-xl transition-all shadow-md flex items-center gap-2 min-w-[110px] justify-center hover:scale-105 active:scale-95"
                                 style={{
                                   background: '#FACC15',
@@ -426,7 +426,7 @@ export function CrmVehiclesClient({ vehicles }: Props) {
                                   cursor: 'pointer'
                                 }}>
                                 <Users size={15} />
-                                <span>CRM</span>
+                                <span>ARM</span>
                               </button>
                             </td>
                           </tr>

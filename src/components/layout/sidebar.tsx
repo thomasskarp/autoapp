@@ -12,7 +12,7 @@ import { useInfoPrice } from '@/context/info-price-context'
 
 const navItems = [
   { href: '/stock',         icon: Car,             label: 'Stock' },
-  { href: '/crm',           icon: Users,           label: 'CRM' },
+  { href: '/crm',           icon: Users,           label: 'ARM' },
 ]
 
 import { useState, useEffect } from 'react'

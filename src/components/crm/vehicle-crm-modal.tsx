@@ -118,7 +118,7 @@ export function VehicleCrmModal({ vehicle, onClose }: VehicleCrmModalProps) {
           <button
             type="button"
             onClick={() => setShowConnectionsModal(true)}
-            title="Configurar Cuentas y Canales CRM"
+            title="Configurar Cuentas y Canales ARM"
             className="w-8 h-8 rounded-lg bg-[#141824] hover:bg-[#1F2337] border border-[#252A3D] text-[#A0A5BD] hover:text-[#FACC15] flex items-center justify-center transition-all cursor-pointer">
             <Settings size={16} />
           </button>

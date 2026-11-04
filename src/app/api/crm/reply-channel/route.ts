@@ -80,7 +80,7 @@ export async function POST(req: Request) {
         ID_LEAD: leadId,
         Tipo_Interaccion: `CRM_REPLY_${channel || 'DIRECT'}`,
         Detalle_Conversacion: `Respuesta enviada a ${metadata.customerName || 'Cliente'}: "${replyText.trim()}"`,
-        Vendedor: 'AutoApp CRM',
+        Vendedor: 'AutoApp ARM',
         Fecha: new Date().toISOString(),
         created_at: new Date().toISOString()
       })

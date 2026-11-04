@@ -2502,7 +2502,7 @@ export function PublicationsClient({ vehicles }: Props) {
                     </span>
                   </div>
                   <p className="text-[11px] text-[#A0A5BD] leading-relaxed">
-                    Cuando un usuario comenta una publicación de Facebook, el sistema genera una sugerencia con IA, te envía una alerta al Telegram y registra el lead en el CRM.
+                    Cuando un usuario comenta una publicación de Facebook, el sistema genera una sugerencia con IA, te envía una alerta al Telegram y registra el lead en el ARM.
                   </p>
                   <button
                     type="button"
@@ -2671,7 +2671,7 @@ export function PublicationsClient({ vehicles }: Props) {
                     </span>
                   </div>
                   <p className="text-[11px] text-[#A0A5BD] leading-relaxed">
-                    Cuando un usuario comenta un post o reel en Instagram, el sistema genera una sugerencia con IA, te envía una alerta al Telegram y registra el lead en el CRM.
+                    Cuando un usuario comenta un post o reel en Instagram, el sistema genera una sugerencia con IA, te envía una alerta al Telegram y registra el lead en el ARM.
                   </p>
                   <button
                     type="button"
@@ -2725,7 +2725,7 @@ export function PublicationsClient({ vehicles }: Props) {
                   <ul className="list-disc pl-4 space-y-1 text-[11px] text-[#A0A5BD] mt-1">
                     <li>Publicación oficial de carruseles de fotos en el Feed de Instagram.</li>
                     <li>Sincronización en vivo de likes y comentarios de clientes.</li>
-                    <li>Respuestas inteligentes con IA y guardado de leads en CRM.</li>
+                    <li>Respuestas inteligentes con IA y guardado de leads en ARM.</li>
                     <li>Costo operativo $0 (API oficial de Meta Developers).</li>
                   </ul>
                 </div>

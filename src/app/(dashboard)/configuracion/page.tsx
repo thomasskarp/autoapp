@@ -571,7 +571,7 @@ export default function ConfiguracionPage() {
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-base font-black text-white">Cuentas y Conexiones</h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#3B82F615] text-[#3B82F6] border border-[#3B82F630]">API & CRM</span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-[#3B82F615] text-[#3B82F6] border border-[#3B82F630]">API & ARM</span>
                 </div>
                 <p className="text-xs text-[#8B8FA8] mt-0.5">
                   Conectá tus cuentas de Meta (Facebook/Instagram), MercadoLibre y WhatsApp Cloud para responder y sincronizar.
