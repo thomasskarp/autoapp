@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import {
-  Car, Users, Megaphone,
+  Car, Users,
   Settings, LogOut, Zap
 } from 'lucide-react'
 
@@ -13,7 +13,6 @@ import { useInfoPrice } from '@/context/info-price-context'
 const navItems = [
   { href: '/stock',         icon: Car,             label: 'Stock' },
   { href: '/crm',           icon: Users,           label: 'CRM' },
-  { href: '/publicaciones', icon: Megaphone,       label: 'Publicaciones' },
 ]
 
 import { useState, useEffect } from 'react'

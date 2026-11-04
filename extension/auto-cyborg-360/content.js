@@ -1063,12 +1063,11 @@ async function prepareFacebookFiles(car, onProgress) {
     }
   }
 
-  // 2. Si faltan imágenes o no había base64, descargar desde photoLinks
+  // 2. Si NO había imágenes en base64, descargar desde photoLinks
   const links = Array.isArray(car.photoLinks) ? car.photoLinks : (car.imagenPath ? [car.imagenPath] : [])
-  if (files.length < links.length && links.length > 0) {
-    console.log(`[Auto-Cyborg] Descargando ${links.length - files.length} fotos adicionales vía background...`)
-    const startIndex = files.length
-    for (let i = startIndex; i < Math.min(links.length, 20); i++) {
+  if (files.length === 0 && links.length > 0) {
+    console.log(`[Auto-Cyborg] Descargando ${links.length} fotos adicionales vía background...`)
+    for (let i = 0; i < Math.min(links.length, 20); i++) {
       const url = links[i]
       if (!url || typeof url !== 'string') continue
       if (onProgress) onProgress(i + 1, links.length)
@@ -1096,17 +1095,43 @@ async function prepareFacebookFiles(car, onProgress) {
     }
   }
 
-  cachedFacebookFiles = files
-  return files
+  // Deduplicación por tamaño de archivo para garantizar que ninguna imagen se repita
+  const uniqueFiles = []
+  const seenSizes = new Set()
+  for (const f of files) {
+    if (!seenSizes.has(f.size)) {
+      seenSizes.add(f.size)
+      uniqueFiles.push(f)
+    }
+  }
+
+  cachedFacebookFiles = uniqueFiles
+  return uniqueFiles
 }
 
 // Inyección de fotos en el input de Facebook Marketplace (exactamente una sola vez por imagen)
 async function injectPhotosIntoFacebook(files) {
   if (!files || files.length === 0) return false
 
-  // 1. Guardia de sesión en memoria: si ya se inyectaron fotos en esta pestaña, no repetir NUNCA
+  // 1. Guardia DOM global entre TODAS las extensiones: si ya se inyectaron fotos, NUNCA repetir
+  if (document.documentElement.getAttribute('data-autoapp-photos-injected') === 'true') {
+    console.log('🛑 [Auto-Cyborg] Guardia DOM global activa: Las fotos ya fueron inyectadas por otra instancia. Omitiendo duplicación.')
+    return true
+  }
+
+  // 2. Guardia de sesión en memoria: si ya se inyectaron fotos en esta pestaña, no repetir NUNCA
   if (window.__AUTO_CYBORG_PHOTOS_INJECTED__) {
     console.log('🛑 [Auto-Cyborg] Guardia global activa: Las fotos ya fueron inyectadas en esta pestaña. Omitiendo duplicación.')
+    return true
+  }
+
+  // 3. Inspeccionar el DOM de Facebook para ver si ya existen tarjetas/previews de fotos subidas
+  const existingPreviews = document.querySelectorAll('div[aria-label*="Eliminar" i], div[aria-label*="Delete" i], div[aria-label*="Remove" i], button[aria-label*="Eliminar" i], button[aria-label*="Delete" i], button[aria-label*="Remove" i], div[aria-label*="Fotos" i] img, div[aria-label*="Photos" i] img')
+  if (existingPreviews.length > 0) {
+    console.log(`🛑 [Auto-Cyborg] Ya se detectaron ${existingPreviews.length} foto(s) en Facebook Marketplace. Omitiendo subida duplicada.`)
+    document.documentElement.setAttribute('data-autoapp-photos-injected', 'true')
+    window.__AUTO_CYBORG_PHOTOS_INJECTED__ = true
+    isFacebookPhotosInjected = true
     return true
   }
 
@@ -1116,6 +1141,7 @@ async function injectPhotosIntoFacebook(files) {
     const dropzone = findFacebookDropzone()
     if (dropzone) {
       try {
+        document.documentElement.setAttribute('data-autoapp-photos-injected', 'true')
         window.__AUTO_CYBORG_PHOTOS_INJECTED__ = true
         isFacebookPhotosInjected = true
         const dt = new DataTransfer()
@@ -1128,29 +1154,19 @@ async function injectPhotosIntoFacebook(files) {
     return false
   }
 
-  // 2. Guardia en el elemento input DOM
-  if (fileInput.dataset.autoappInjected === 'true') {
+  // 4. Guardia en el elemento input DOM
+  if (fileInput.dataset.autoappInjected === 'true' || fileInput.getAttribute('data-autoapp-injected') === 'true') {
     console.log('🛑 [Auto-Cyborg] Este input[type="file"] ya recibió las fotos previamente. Omitiendo.')
-    return true
-  }
-
-  // 3. Inspeccionar el DOM de Facebook para ver si ya existen tarjetas/previews de fotos subidas
-  const existingPreviews = document.querySelectorAll('div[aria-label*="Eliminar" i], div[aria-label*="Delete" i], div[aria-label*="Remove" i], button[aria-label*="Eliminar" i], button[aria-label*="Delete" i], button[aria-label*="Remove" i]')
-  if (existingPreviews.length >= files.length) {
-    console.log(`🛑 [Auto-Cyborg] Ya se detectaron ${existingPreviews.length} foto(s) en Facebook Marketplace. Omitiendo subida duplicada.`)
-    fileInput.dataset.autoappInjected = 'true'
-    window.__AUTO_CYBORG_PHOTOS_INJECTED__ = true
-    isFacebookPhotosInjected = true
     return true
   }
 
   try {
     // Deduplicar archivos para garantizar que cada imagen se publique una sola vez
     const uniqueFiles = []
-    const seenNames = new Set()
+    const seenSizes = new Set()
     for (const f of files) {
-      if (!seenNames.has(f.name)) {
-        seenNames.add(f.name)
+      if (!seenSizes.has(f.size)) {
+        seenSizes.add(f.size)
         uniqueFiles.push(f)
       }
     }
@@ -1160,14 +1176,16 @@ async function injectPhotosIntoFacebook(files) {
       dt.items.add(f)
     }
 
-    // Bloquear inmediatamente para que ningún tick concurrente vuelva a entrar
+    // Bloquear inmediatamente en todos los niveles antes de disparar eventos
+    document.documentElement.setAttribute('data-autoapp-photos-injected', 'true')
     fileInput.dataset.autoappInjected = 'true'
+    fileInput.setAttribute('data-autoapp-injected', 'true')
     window.__AUTO_CYBORG_PHOTOS_INJECTED__ = true
     isFacebookPhotosInjected = true
 
     fileInput.files = dt.files
     // CRÍTICO: Disparar ÚNICAMENTE evento 'change'.
-    // En React, disparar 'input' y luego 'change' en un input de tipo file hace que React ejecute la subida dos veces, duplicando las fotos de 6 a 12.
+    // En React, disparar 'input' y luego 'change' en un input de tipo file hace que React ejecute la subida dos veces, duplicando las fotos.
     fileInput.dispatchEvent(new Event('change', { bubbles: true, cancelable: true }))
 
     console.log(`✅ [Auto-Cyborg] ${uniqueFiles.length} foto(s) inyectada(s) exactamente una sola vez en Facebook Marketplace!`)
@@ -2129,6 +2147,13 @@ function startFacebookAutomationLoop(car) {
 
 // Inicialización de la automatización en Facebook Marketplace
 async function initFacebookMarketplaceAutomation(carData) {
+  // Guardia DOM global entre extensiones duplicadas (ej: Web Store vs desempaquetada local)
+  if (document.documentElement.getAttribute('data-autoapp-fb-master')) {
+    console.log('🛑 [Auto-Cyborg 360] Concurrencia evitada: Otra extensión de Auto-Cyborg ya está activa en esta página. Abortando instancia secundaria.')
+    return
+  }
+  document.documentElement.setAttribute('data-autoapp-fb-master', 'true')
+
   if (isMarketplaceAutomationFinished) {
     console.log('🛑 [Auto-Cyborg 360] El vehículo ya fue autocompletado en esta sesión. No se repetirá.')
     return
