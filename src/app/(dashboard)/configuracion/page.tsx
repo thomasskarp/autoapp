@@ -589,7 +589,7 @@ export default function ConfiguracionPage() {
           </div>
         </div>
 
-        {/* Extensión Auto-Cyborg 360 & Sesión Activa */}
+        {/* Extensión Auto-Cyborg 360 */}
         <div className="card p-5 border border-[#1F2337] bg-[#13161F] flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -616,28 +616,28 @@ export default function ConfiguracionPage() {
               <span>Chrome Web Store</span>
             </a>
           </div>
+        </div>
 
-          {/* Estado de la cuenta y botón para salir */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1F2337]">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#10B98120] text-[#10B981] border border-[#10B98140] flex items-center gap-1.5">
-                <CheckCircle2 size={14} className="text-[#10B981]" />
-                Cuenta activada
-              </span>
-              <div className="flex items-center gap-1.5 text-xs font-mono text-white bg-[#0F1117] px-3 py-1.5 rounded-lg border border-[#1F2337]">
-                <Mail size={13} className="text-[#8B8FA8]" />
-                <span>{currentUserEmail || 'Cargando...'}</span>
-              </div>
+        {/* Sesión Activa */}
+        <div className="card p-5 border border-[#1F2337] bg-[#13161F] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#10B98120] text-[#10B981] border border-[#10B98140] flex items-center gap-1.5">
+              <CheckCircle2 size={14} className="text-[#10B981]" />
+              Cuenta activada
+            </span>
+            <div className="flex items-center gap-1.5 text-xs font-mono text-white bg-[#0F1117] px-3 py-1.5 rounded-lg border border-[#1F2337]">
+              <Mail size={13} className="text-[#8B8FA8]" />
+              <span>{currentUserEmail || 'Cargando...'}</span>
             </div>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#EF4444] bg-[#EF444415] hover:bg-[#EF444425] border border-[#EF444430] flex items-center gap-1.5 transition-all cursor-pointer">
-              <LogOut size={13} />
-              <span>Salir de esta cuenta</span>
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-[#EF4444] bg-[#EF444415] hover:bg-[#EF444425] border border-[#EF444430] flex items-center gap-1.5 transition-all cursor-pointer">
+            <LogOut size={13} />
+            <span>Salir de esta cuenta</span>
+          </button>
         </div>
 
       </div>
