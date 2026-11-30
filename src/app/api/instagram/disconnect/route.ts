@@ -1,25 +1,15 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { deleteAgencyIntegration } from '@/lib/services/integrations'
+import { requireAdminUser } from '@/lib/services/auth-guard'
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-
-      await supabase
-        .from('agency_integrations')
-        .delete()
-        .eq('agency_id', agencyId)
-        .eq('provider', 'instagram')
-    } catch (e) {
-      console.warn('[Instagram Disconnect] Error limpiando BD:', e)
+    const auth = await requireAdminUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
     }
 
-    process.env.INSTAGRAM_ACCOUNT_ID = ''
-    process.env.INSTAGRAM_ACCESS_TOKEN = ''
-    process.env.INSTAGRAM_USERNAME = ''
+    await deleteAgencyIntegration(auth.adminClient, auth.context.agencyId, 'instagram')
 
     const res = NextResponse.json({ success: true, message: 'Instagram desconectado exitosamente' })
     res.cookies.delete('autoapp_ig_username')

@@ -1,26 +1,15 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { deleteAgencyIntegration } from '@/lib/services/integrations'
+import { requireAdminUser } from '@/lib/services/auth-guard'
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-
-      await supabase
-        .from('agency_integrations')
-        .delete()
-        .eq('agency_id', agencyId)
-        .eq('provider', 'tiktok')
-    } catch (e) {
-      console.warn('[TikTok Disconnect] Error limpiando BD:', e)
+    const auth = await requireAdminUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
     }
 
-    delete process.env.TIKTOK_ACCESS_TOKEN
-    delete process.env.TIKTOK_OPEN_ID
-    delete process.env.TIKTOK_USERNAME
-    delete process.env.TIKTOK_DISPLAY_NAME
+    await deleteAgencyIntegration(auth.adminClient, auth.context.agencyId, 'tiktok')
 
     return NextResponse.json({ success: true, message: 'Cuenta de TikTok desconectada exitosamente' })
   } catch (err: any) {

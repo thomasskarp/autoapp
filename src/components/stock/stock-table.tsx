@@ -63,19 +63,23 @@ export function StockTable({
   useEffect(() => {
     async function syncAuthAndVisibility() {
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (user) {
-          const rawRole = user.user_metadata?.role?.toLowerCase()
-          const admin =
-            user.email === 'okmmotorschaco@gmail.com' ||
-            user.email === 'tomas.skarp@gmail.com' ||
-            rawRole === 'admin' ||
-            rawRole === 'administrador' ||
-            rawRole === 'superadmin' ||
-            rawRole === 'owner'
-          setIsAdmin(!!admin)
+        const res = await fetch('/api/auth/me', { cache: 'no-store' })
+        if (res.ok) {
+          const data = await res.json()
+          setIsAdmin(Boolean(data?.user?.isAdmin))
         } else {
-          setIsAdmin(false)
+          const { data: { user } } = await supabase.auth.getUser()
+          if (user) {
+            const rawRole = user.user_metadata?.role?.toLowerCase()
+            setIsAdmin(
+              rawRole === 'admin' ||
+              rawRole === 'administrador' ||
+              rawRole === 'superadmin' ||
+              rawRole === 'owner'
+            )
+          } else {
+            setIsAdmin(false)
+          }
         }
       } catch {}
 

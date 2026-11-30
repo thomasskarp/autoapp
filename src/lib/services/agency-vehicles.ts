@@ -53,7 +53,7 @@ export async function getAllIndependentVehicleIds(
           try {
             const arr = JSON.parse(row.Observaciones)
             if (Array.isArray(arr)) {
-              arr.forEach((id: any) => allIds.add(String(id)))
+              arr.forEach((id: unknown) => allIds.add(String(id)))
             }
           } catch (e) {}
         }
@@ -142,7 +142,8 @@ export async function unregisterVehicleFromAgency(
 }
 
 /**
- * Filtra la lista de vehículos unificados según la agencia del usuario autenticado
+ * Filtra la lista de vehículos unificados según la agencia del usuario autenticado.
+ * Prioriza el campo relacional `agency_id` cuando existe y mantiene compatibilidad con el índice legado en `APP_ENVIOS`.
  */
 export async function filterVehiclesForAgency(
   supabase: SupabaseClient,
@@ -150,7 +151,23 @@ export async function filterVehiclesForAgency(
   agencyId: string,
   isOkmAccount: boolean
 ): Promise<Vehicle[]> {
-  // Si pertenece a OKM Motors (Admin o sus vendedores)
+  if (!agencyId || agencyId === 'anonymous') {
+    return []
+  }
+
+  const hasRelationalAgencyColumn = allVehicles.some(v => Boolean(v.agency_id))
+
+  if (hasRelationalAgencyColumn) {
+    return allVehicles.filter(v => {
+      if (v.agency_id) {
+        return String(v.agency_id) === String(agencyId)
+      }
+      // Filas sin agency_id aún asignado solo pertenecen a OKM si no están en índices externos
+      return isOkmAccount
+    })
+  }
+
+  // Fallback legado pre-migración SQL
   if (isOkmAccount) {
     const foreignIds = await getAllIndependentVehicleIds(supabase)
     if (foreignIds.length === 0) {
@@ -160,10 +177,9 @@ export async function filterVehiclesForAgency(
     return allVehicles.filter(v => !foreignSet.has(String(v.ID)))
   }
 
-  // Si es un usuario independiente o vendedor de agencia independiente
   const agencyVehicleIds = await getAgencyVehicleIds(supabase, agencyId)
   if (agencyVehicleIds.length === 0) {
-    return [] // Usuario nuevo independiente inicia con 0 vehículos
+    return []
   }
 
   const idSet = new Set(agencyVehicleIds)

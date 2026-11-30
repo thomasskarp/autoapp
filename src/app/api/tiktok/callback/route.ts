@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     if (error || !code) {
       console.warn('[TikTok Callback] Error recibido de TikTok:', error, errorDescription)
       return NextResponse.redirect(
-        new URL(`/publicaciones?tiktok_error=${encodeURIComponent(errorDescription || error || 'Autorización de TikTok cancelada')}`, req.url)
+        new URL(`/configuracion?tiktok_error=${encodeURIComponent(errorDescription || error || 'Autorización de TikTok cancelada')}`, req.url)
       )
     }
 
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
 
     if (!clientKey || !clientSecret) {
       return NextResponse.redirect(
-        new URL('/publicaciones?tiktok_error=Credenciales_de_TikTok_Developers_no_configuradas', req.url)
+        new URL('/configuracion?tiktok_error=Credenciales_de_TikTok_Developers_no_configuradas', req.url)
       )
     }
 
@@ -48,7 +48,7 @@ export async function GET(req: Request) {
     if (!tokenRes.ok || !tokenData.data?.access_token) {
       console.error('[TikTok Callback] Error al intercambiar code:', tokenData)
       return NextResponse.redirect(
-        new URL(`/publicaciones?tiktok_error=${encodeURIComponent(tokenData.message || tokenData.error?.message || 'Error al obtener token de TikTok')}`, req.url)
+        new URL(`/configuracion?tiktok_error=${encodeURIComponent(tokenData.message || tokenData.error?.message || 'Error al obtener token de TikTok')}`, req.url)
       )
     }
 
@@ -117,11 +117,11 @@ export async function GET(req: Request) {
     process.env.TIKTOK_DISPLAY_NAME = displayName
 
     return NextResponse.redirect(
-      new URL(`/publicaciones?tiktok_connected=true&username=${encodeURIComponent(username)}`, req.url)
+      new URL(`/configuracion?tiktok_connected=true&username=${encodeURIComponent(username)}`, req.url)
     )
   } catch (err: any) {
     return NextResponse.redirect(
-      new URL(`/publicaciones?tiktok_error=${encodeURIComponent(err.message)}`, req.url)
+      new URL(`/configuracion?tiktok_error=${encodeURIComponent(err.message)}`, req.url)
     )
   }
 }

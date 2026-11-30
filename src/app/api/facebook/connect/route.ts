@@ -7,7 +7,7 @@ export async function GET(req: Request) {
 
     if (!appId) {
       return NextResponse.redirect(
-        new URL('/publicaciones?facebook_error=FACEBOOK_APP_ID_no_configurado', req.url)
+        new URL('/configuracion?facebook_error=FACEBOOK_APP_ID_no_configurado', req.url)
       )
     }
 

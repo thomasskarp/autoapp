@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
 import { removeVehicleFromCache, invalidateVehiclesCache } from '@/lib/services/vehicles-service'
+import { unregisterVehicleFromAgency } from '@/lib/services/agency-vehicles'
+import { assertVehicleOwnership, requireAdminUser } from '@/lib/services/auth-guard'
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAdminUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { id } = body
 
@@ -11,44 +17,37 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'ID del vehículo es requerido' }, { status: 400 })
     }
 
-    const supabase = createAdminClient()
     const strId = String(id).trim()
+    const ownership = await assertVehicleOwnership(auth.adminClient, auth.context, strId)
+    if (!ownership.found) {
+      return NextResponse.json({ error: 'Vehículo no encontrado' }, { status: 404 })
+    }
+    if (!ownership.authorized) {
+      return NextResponse.json(
+        { error: 'No tenés permisos para eliminar vehículos de otra agencia' },
+        { status: 403 }
+      )
+    }
 
-    // Intentar eliminar de DB_STOCK y DB_STOCK_OKM para garantizar que se borre
-    // sin importar si fue registrado como Usado o 0KM
-    const deletePromises = [
-      supabase.from('DB_STOCK').delete().eq('ID', strId),
-      supabase.from('DB_STOCK_OKM').delete().eq('ID', strId),
-    ]
+    const results = await Promise.all([
+      auth.adminClient.from('DB_STOCK').delete().eq('ID', strId),
+      auth.adminClient.from('DB_STOCK_OKM').delete().eq('ID', strId),
+      auth.adminClient.from('DB_FOTOS').delete().eq('ID_AUTO', strId),
+      auth.adminClient.from('DB_FOTOS_OKM').delete().eq('ID_AUTO', strId),
+    ])
 
-    // Limpiar posibles fotos asociadas en tablas secundarias
-    deletePromises.push(
-      supabase.from('DB_FOTOS').delete().eq('ID_AUTO', strId) as any,
-      supabase.from('DB_FOTOS_OKM').delete().eq('ID_AUTO', strId) as any,
-    )
-
-    const results = await Promise.all(deletePromises)
     const err = results.find(r => r.error)?.error
     if (err) {
       console.error('[API Delete Vehicle] Error en Supabase:', err)
       return NextResponse.json({ error: err.message }, { status: 500 })
     }
 
-    // Actualizar inmediatamente la caché en RAM del servidor
     removeVehicleFromCache(strId)
     invalidateVehiclesCache()
 
-    // Desvincular de índice de agencia independiente si corresponde
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getAccountContext } = await import('@/lib/services/account-context')
-      const { unregisterVehicleFromAgency } = await import('@/lib/services/agency-vehicles')
-      const userSupabase = await createClient()
-      const context = await getAccountContext(userSupabase)
-      if (!context.isOkmAccount && context.agencyId) {
-        await unregisterVehicleFromAgency(supabase, context.agencyId, strId)
-      }
-    } catch (e) {}
+    if (!auth.context.isOkmAccount && auth.context.agencyId) {
+      await unregisterVehicleFromAgency(auth.adminClient, auth.context.agencyId, strId).catch(() => {})
+    }
 
     return NextResponse.json({ success: true, id: strId })
   } catch (err: any) {

@@ -11,7 +11,7 @@ export async function GET(req: Request) {
 
     if (!clientKey) {
       return NextResponse.redirect(
-        new URL('/publicaciones?tiktok_notice=TIKTOK_DEV_APP_REQUIRED', req.url)
+        new URL('/configuracion?tiktok_notice=TIKTOK_DEV_APP_REQUIRED', req.url)
       )
     }
 

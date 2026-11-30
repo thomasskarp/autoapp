@@ -1,19 +1,30 @@
 import { createAdminClient } from '@/lib/supabase/server'
+import { OKM_AGENCY_ID } from '@/lib/services/account-context'
 
 export interface VisibilityData {
   hiddenBrands: string[]
   hiddenVehicles: string[]
 }
 
-// In-memory cache for ultra-fast (0ms) response
-let cachedVisibility: VisibilityData | null = null
-let cacheTime = 0
+const visibilityCache = new Map<string, { data: VisibilityData; timestamp: number }>()
 const TTL = 30 * 1000 // 30 seconds
 
-export async function getStoredVisibility(): Promise<VisibilityData> {
+function getVisibilityRowId(agencyId?: string, isOkmAccount?: boolean): string {
+  if (!agencyId || isOkmAccount || agencyId === OKM_AGENCY_ID) {
+    return 'CONFIG_VISIBILITY'
+  }
+  return `CONFIG_VISIBILITY_${agencyId}`
+}
+
+export async function getStoredVisibility(
+  agencyId?: string,
+  isOkmAccount?: boolean
+): Promise<VisibilityData> {
+  const rowId = getVisibilityRowId(agencyId, isOkmAccount)
   const now = Date.now()
-  if (cachedVisibility && now - cacheTime < TTL) {
-    return cachedVisibility
+  const cached = visibilityCache.get(rowId)
+  if (cached && now - cached.timestamp < TTL) {
+    return cached.data
   }
 
   try {
@@ -21,47 +32,52 @@ export async function getStoredVisibility(): Promise<VisibilityData> {
     const { data } = await supabase
       .from('APP_ENVIOS')
       .select('Observaciones')
-      .eq('ID', 'CONFIG_VISIBILITY')
+      .eq('ID', rowId)
       .maybeSingle()
 
     if (data?.Observaciones) {
       const parsed = JSON.parse(data.Observaciones)
-      cachedVisibility = {
-        hiddenBrands: Array.isArray(parsed.hidden_brands) 
-          ? parsed.hidden_brands.map((b: string) => String(b).trim().toUpperCase()) 
+      const result: VisibilityData = {
+        hiddenBrands: Array.isArray(parsed.hidden_brands)
+          ? parsed.hidden_brands.map((b: string) => String(b).trim().toUpperCase())
           : [],
-        hiddenVehicles: Array.isArray(parsed.hidden_vehicles) 
-          ? parsed.hidden_vehicles.map((id: any) => String(id)) 
-          : []
+        hiddenVehicles: Array.isArray(parsed.hidden_vehicles)
+          ? parsed.hidden_vehicles.map((id: unknown) => String(id))
+          : [],
       }
-      cacheTime = now
-      return cachedVisibility
+      visibilityCache.set(rowId, { data: result, timestamp: now })
+      return result
     }
   } catch (err) {
     console.error('[VisibilityService] Error reading visibility config:', err)
   }
 
-  return cachedVisibility || { hiddenBrands: [], hiddenVehicles: [] }
+  return cached?.data || { hiddenBrands: [], hiddenVehicles: [] }
 }
 
-export async function saveStoredVisibility(data: VisibilityData): Promise<boolean> {
-  cachedVisibility = {
+export async function saveStoredVisibility(
+  data: VisibilityData,
+  agencyId?: string,
+  isOkmAccount?: boolean
+): Promise<boolean> {
+  const rowId = getVisibilityRowId(agencyId, isOkmAccount)
+  const normalized: VisibilityData = {
     hiddenBrands: data.hiddenBrands.map(b => b.trim().toUpperCase()),
-    hiddenVehicles: data.hiddenVehicles.map(id => String(id))
+    hiddenVehicles: data.hiddenVehicles.map(id => String(id)),
   }
-  cacheTime = Date.now()
+  visibilityCache.set(rowId, { data: normalized, timestamp: Date.now() })
 
   try {
     const supabase = createAdminClient()
     await supabase.from('APP_ENVIOS').upsert({
-      ID: 'CONFIG_VISIBILITY',
+      ID: rowId,
       Patente: 'CONFIG',
       Vehiculo: 'SYSTEM',
-      Cliente_Nombre: 'ADMIN_VISIBILITY',
+      Cliente_Nombre: agencyId || 'ADMIN_VISIBILITY',
       Observaciones: JSON.stringify({
-        hidden_brands: cachedVisibility.hiddenBrands,
-        hidden_vehicles: cachedVisibility.hiddenVehicles
-      })
+        hidden_brands: normalized.hiddenBrands,
+        hidden_vehicles: normalized.hiddenVehicles,
+      }),
     })
     return true
   } catch (err) {

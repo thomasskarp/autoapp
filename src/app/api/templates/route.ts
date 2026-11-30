@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { CopyTemplate, DEFAULT_TEMPLATES, GENERIC_TEMPLATES } from '@/lib/services/template-service'
-import { getAccountContext } from '@/lib/services/account-context'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,11 +10,14 @@ const STORAGE_BUCKET = 'vehicle-images'
  * GET /api/templates
  * Retorna las plantillas de publicación de la agencia asociada al usuario
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const userClient = await createClient()
-    const context = await getAccountContext(userClient)
-    const adminSupabase = createAdminClient()
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
+    const { context, adminClient: adminSupabase } = auth
 
     const configId = context.isOkmAccount
       ? 'CONFIG_PUBLICATION_TEMPLATES'
@@ -86,6 +88,11 @@ export async function GET() {
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { templates } = body
 
@@ -93,9 +100,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Payload de plantillas inválido' }, { status: 400 })
     }
 
-    const userClient = await createClient()
-    const context = await getAccountContext(userClient)
-    const adminSupabase = createAdminClient()
+    const { context, adminClient: adminSupabase } = auth
 
     const configId = context.isOkmAccount
       ? 'CONFIG_PUBLICATION_TEMPLATES'

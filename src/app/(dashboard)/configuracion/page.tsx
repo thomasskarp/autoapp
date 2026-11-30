@@ -14,7 +14,8 @@ interface Vendedor {
   id: string
   email: string
   name: string
-  role: 'admin' | 'vendedor'
+  role: 'admin' | 'vendedor' | 'owner'
+  isOwner?: boolean
   createdAt: string
   lastSignIn?: string | null
 }
@@ -67,13 +68,27 @@ export default function ConfiguracionPage() {
   const checkUserRoleAndInit = async () => {
     try {
       setCheckingRole(true)
+      const meRes = await fetch('/api/auth/me', { cache: 'no-store' })
+      if (meRes.ok) {
+        const meData = await meRes.json()
+        if (meData?.user) {
+          setCurrentUserEmail(meData.user.email || '')
+          const role: 'admin' | 'vendedor' = meData.user.isAdmin ? 'admin' : 'vendedor'
+          setCurrentUserRole(role)
+          if (role === 'admin') {
+            fetchVendedores()
+          }
+          return
+        }
+      }
+
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
 
       if (user) {
         setCurrentUserEmail(user.email || '')
         const rawRole = user.user_metadata?.role?.toLowerCase()
-        const isAdmin = user.email === 'okmmotorschaco@gmail.com' || user.email === 'tomas.skarp@gmail.com' || rawRole === 'admin' || rawRole === 'administrador'
+        const isAdmin = rawRole === 'admin' || rawRole === 'administrador' || rawRole === 'owner' || rawRole === 'superadmin'
         const role: 'admin' | 'vendedor' = isAdmin ? 'admin' : 'vendedor'
         setCurrentUserRole(role)
         if (role === 'admin') {
@@ -179,7 +194,7 @@ export default function ConfiguracionPage() {
 
   const handleUpdateRole = async (vendedor: Vendedor, newRole: 'vendedor' | 'admin') => {
     if (vendedor.role === newRole) return
-    if (vendedor.email === 'tomas.skarp@gmail.com') return
+    if (vendedor.isOwner || vendedor.role === 'owner') return
 
     try {
       setUpdatingRoleId(vendedor.id)
@@ -204,8 +219,8 @@ export default function ConfiguracionPage() {
   }
 
   const handleDeleteVendedor = async (vendedor: Vendedor) => {
-    if (vendedor.email === 'tomas.skarp@gmail.com' || vendedor.email === 'okmmotorschaco@gmail.com') {
-      alert('La cuenta del administrador principal no puede ser eliminada.')
+    if (vendedor.isOwner || vendedor.role === 'owner' || vendedor.email === currentUserEmail) {
+      alert('La cuenta del administrador titular no puede ser eliminada.')
       return
     }
 
@@ -467,7 +482,7 @@ export default function ConfiguracionPage() {
                     </thead>
                     <tbody className="divide-y divide-[#1F2337]/60">
                       {vendedores.map(v => {
-                        const isOwner = v.email === 'tomas.skarp@gmail.com' || v.email === 'okmmotorschaco@gmail.com'
+                        const isOwner = Boolean(v.isOwner || v.role === 'owner' || v.email === currentUserEmail)
                         return (
                           <tr key={v.id} className="hover:bg-[#1A1D28]/40 transition-colors">
                             <td className="py-3.5 px-4">

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
 import { VehiclePhotoBook } from '@/components/stock/vehicle-media-books'
+import { assertVehicleOwnership, requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,6 +12,11 @@ const STORAGE_BUCKET = 'vehicle-images'
  */
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const { searchParams } = new URL(req.url)
     const vehicleId = searchParams.get('vehicleId')
 
@@ -19,7 +24,12 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'vehicleId requerido' }, { status: 400 })
     }
 
-    const supabase = createAdminClient()
+    const ownership = await assertVehicleOwnership(auth.adminClient, auth.context, vehicleId)
+    if (ownership.found && !ownership.authorized) {
+      return NextResponse.json({ success: false, error: 'Sin acceso a este vehículo' }, { status: 403 })
+    }
+
+    const supabase = auth.adminClient
     const configId = `BOOKS_AUTO_${vehicleId}`
     const storagePath = `books/${vehicleId}.json`
 
@@ -80,6 +90,11 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { vehicleId, books } = body
 
@@ -87,7 +102,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'vehicleId y array de books requeridos' }, { status: 400 })
     }
 
-    const supabase = createAdminClient()
+    const ownership = await assertVehicleOwnership(auth.adminClient, auth.context, String(vehicleId))
+    if (ownership.found && !ownership.authorized) {
+      return NextResponse.json({ success: false, error: 'Sin acceso a este vehículo' }, { status: 403 })
+    }
+
+    const supabase = auth.adminClient
     const configId = `BOOKS_AUTO_${vehicleId}`
     const storagePath = `books/${vehicleId}.json`
     const jsonString = JSON.stringify(books)

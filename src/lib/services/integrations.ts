@@ -106,13 +106,29 @@ async function persistIntegrationsMap(
 }
 
 /**
- * Consulta la integración de un proveedor para una agencia
+ * Consulta la integración de un proveedor para una agencia.
+ * Prioriza la tabla `agency_integrations` cuando existe y usa `APP_ENVIOS` como fallback legado.
  */
 export async function getAgencyIntegration(
   supabase: SupabaseClient,
   agencyId: string,
   provider: string = 'mercadolibre'
 ): Promise<AgencyIntegration | null> {
+  try {
+    const { data, error } = await supabase
+      .from('agency_integrations')
+      .select('*')
+      .eq('agency_id', agencyId)
+      .eq('provider', provider)
+      .maybeSingle()
+
+    if (!error && data) {
+      return data as AgencyIntegration
+    }
+  } catch {
+    // Tabla agency_integrations aún no migrada
+  }
+
   const map = await loadIntegrationsMap(supabase, agencyId)
   return map[provider] || null
 }
@@ -130,11 +146,38 @@ export async function saveAgencyIntegration(
     expires_at?: string | null
     user_id?: string | null
     nickname?: string | null
-    metadata?: Record<string, any>
+    metadata?: Record<string, unknown>
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const agencyId = integration.agency_id || DEFAULT_AGENCY_ID
+
+    // Intentar persistencia relacional en `agency_integrations`
+    try {
+      const { error: relErr } = await supabase
+        .from('agency_integrations')
+        .upsert(
+          {
+            agency_id: agencyId,
+            provider: integration.provider,
+            access_token: integration.access_token,
+            refresh_token: integration.refresh_token || null,
+            expires_at: integration.expires_at || null,
+            user_id: integration.user_id ? String(integration.user_id) : null,
+            nickname: integration.nickname || null,
+            metadata: integration.metadata || {},
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'agency_id,provider' }
+        )
+      if (!relErr) {
+        delete integrationsCache[agencyId]
+        return { success: true }
+      }
+    } catch {
+      // Fallback a APP_ENVIOS si la tabla aún no fue migrada
+    }
+
     const map = await loadIntegrationsMap(supabase, agencyId)
 
     const record: AgencyIntegration = {
@@ -155,9 +198,9 @@ export async function saveAgencyIntegration(
     const saved = await persistIntegrationsMap(supabase, agencyId, map)
 
     return { success: saved }
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Integrations Service] Exception saving integration:', err)
-    return { success: false, error: err.message }
+    return { success: false, error: err instanceof Error ? err.message : String(err) }
   }
 }
 
@@ -170,16 +213,26 @@ export async function deleteAgencyIntegration(
   provider: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const providersToDelete = provider === 'facebook_page'
+      ? ['facebook_page', 'facebook', 'meta']
+      : [provider]
+
+    try {
+      await supabase
+        .from('agency_integrations')
+        .delete()
+        .eq('agency_id', agencyId)
+        .in('provider', providersToDelete)
+    } catch {}
+
     const map = await loadIntegrationsMap(supabase, agencyId)
-    delete map[provider]
-    if (provider === 'facebook_page') {
-      delete map['facebook']
-      delete map['meta']
+    for (const p of providersToDelete) {
+      delete map[p]
     }
     const saved = await persistIntegrationsMap(supabase, agencyId, map)
     return { success: saved }
-  } catch (err: any) {
-    return { success: false, error: err.message }
+  } catch (err: unknown) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) }
   }
 }
 

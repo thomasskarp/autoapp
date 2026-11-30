@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { CircularConfig } from '@/lib/services/circular-service'
-import { getAccountContext } from '@/lib/services/account-context'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,11 +10,14 @@ const STORAGE_BUCKET = 'vehicle-images'
  * GET /api/circulares
  * Retorna las circulares de financiación 0KM sincronizadas en Supabase para la agencia
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const userClient = await createClient()
-    const context = await getAccountContext(userClient)
-    const adminSupabase = createAdminClient()
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
+    const { context, adminClient: adminSupabase } = auth
 
     const configId = context.isOkmAccount
       ? 'CONFIG_CIRCULARES_OKM'
@@ -79,6 +81,11 @@ export async function GET() {
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { circulares } = body
 
@@ -86,9 +93,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Payload de circulares inválido' }, { status: 400 })
     }
 
-    const userClient = await createClient()
-    const context = await getAccountContext(userClient)
-    const adminSupabase = createAdminClient()
+    const { context, adminClient: adminSupabase } = auth
 
     const configId = context.isOkmAccount
       ? 'CONFIG_CIRCULARES_OKM'

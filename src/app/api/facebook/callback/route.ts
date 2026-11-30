@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     if (error || !code) {
       console.warn('[Facebook Callback] Error recibido de Meta:', error, errorDescription)
       return NextResponse.redirect(
-        new URL(`/publicaciones?facebook_error=${encodeURIComponent(errorDescription || error || 'Autorización cancelada')}`, req.url)
+        new URL(`/configuracion?facebook_error=${encodeURIComponent(errorDescription || error || 'Autorización cancelada')}`, req.url)
       )
     }
 
@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 
     if (!appId || !appSecret) {
       return NextResponse.redirect(
-        new URL('/publicaciones?facebook_error=Credenciales_de_Facebook_incompletas_en_servidor', req.url)
+        new URL('/configuracion?facebook_error=Credenciales_de_Facebook_incompletas_en_servidor', req.url)
       )
     }
 
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
     if (!tokenRes.ok || !tokenData.access_token) {
       console.error('[Facebook Callback] Error al intercambiar code:', tokenData)
       return NextResponse.redirect(
-        new URL(`/publicaciones?facebook_error=${encodeURIComponent(tokenData.error?.message || 'Error al obtener token de usuario')}`, req.url)
+        new URL(`/configuracion?facebook_error=${encodeURIComponent(tokenData.error?.message || 'Error al obtener token de usuario')}`, req.url)
       )
     }
 
@@ -60,7 +60,7 @@ export async function GET(req: Request) {
 
     if (!pagesRes.ok || !Array.isArray(pagesData.data) || pagesData.data.length === 0) {
       return NextResponse.redirect(
-        new URL('/publicaciones?facebook_error=No_se_encontraron_Fan_Pages_administradas_en_esta_cuenta_de_Facebook', req.url)
+        new URL('/configuracion?facebook_error=No_se_encontraron_Fan_Pages_administradas_en_esta_cuenta_de_Facebook', req.url)
       )
     }
 
@@ -116,7 +116,7 @@ export async function GET(req: Request) {
           provider: 'instagram',
           access_token: pageAccessToken,
           user_id: igAccount.id,
-          nickname: igAccount.username || 'okmmotors',
+          nickname: igAccount.username || 'Instagram Business',
           metadata: {
             instagram_account_id: igAccount.id,
             username: igAccount.username,
@@ -125,46 +125,12 @@ export async function GET(req: Request) {
         })
       }
     } catch (dbErr) {
-      console.warn('[Facebook Callback] No se pudo persistir en Supabase, usando en memoria:', dbErr)
+      console.warn('[Facebook Callback] No se pudo persistir en Supabase:', dbErr)
     }
 
-    // 6. Guardar en variables en memoria y actualizar .env.local de forma persistente
-    process.env.FACEBOOK_PAGE_ID = pageId
-    process.env.FACEBOOK_PAGE_ACCESS_TOKEN = pageAccessToken
-    process.env.FACEBOOK_PAGE_NAME = pageName
-
-    if (igAccount?.id) {
-      process.env.INSTAGRAM_ACCOUNT_ID = igAccount.id
-      process.env.INSTAGRAM_USERNAME = igAccount.username || 'okmmotors'
-      process.env.INSTAGRAM_ACCESS_TOKEN = pageAccessToken
-    }
-
-    try {
-      const fs = await import('fs')
-      const path = await import('path')
-      const envPath = path.join(process.cwd(), '.env.local')
-      if (fs.existsSync(envPath)) {
-        let envContent = fs.readFileSync(envPath, 'utf8')
-        envContent = envContent.replace(/FACEBOOK_PAGE_ACCESS_TOKEN=.*/, `FACEBOOK_PAGE_ACCESS_TOKEN=${pageAccessToken}`)
-        envContent = envContent.replace(/FACEBOOK_PAGE_ID=.*/, `FACEBOOK_PAGE_ID=${pageId}`)
-        envContent = envContent.replace(/FACEBOOK_PAGE_NAME=.*/, `FACEBOOK_PAGE_NAME="${pageName}"`)
-        if (igAccount?.id) {
-          envContent = envContent.replace(/INSTAGRAM_ACCOUNT_ID=.*/, `INSTAGRAM_ACCOUNT_ID=${igAccount.id}`)
-          if (igAccount.username) {
-            envContent = envContent.replace(/INSTAGRAM_USERNAME=.*/, `INSTAGRAM_USERNAME=${igAccount.username}`)
-          }
-          envContent = envContent.replace(/INSTAGRAM_ACCESS_TOKEN=.*/, `INSTAGRAM_ACCESS_TOKEN=${pageAccessToken}`)
-        }
-        fs.writeFileSync(envPath, envContent, 'utf8')
-        console.log('[Facebook Callback] Archivo .env.local actualizado con tokens permanentes!')
-      }
-    } catch (fsErr) {
-      console.warn('[Facebook Callback] No se pudo escribir en .env.local:', fsErr)
-    }
-
-    // Redirigir a la vista de publicaciones con confirmación
+    // Redirigir a Configuración con confirmación de conexión
     const response = NextResponse.redirect(
-      new URL(`/publicaciones?facebook_connected=true&page_name=${encodeURIComponent(pageName)}&page_id=${pageId}${igAccount?.username ? `&instagram_connected=true&ig_username=${encodeURIComponent(igAccount.username)}` : ''}`, req.url)
+      new URL(`/configuracion?facebook_connected=true&page_name=${encodeURIComponent(pageName)}&page_id=${pageId}${igAccount?.username ? `&instagram_connected=true&ig_username=${encodeURIComponent(igAccount.username)}` : ''}`, req.url)
     )
 
     // Guardar cookie para lectura inmediata en cliente
@@ -178,7 +144,7 @@ export async function GET(req: Request) {
   } catch (err: any) {
     console.error('[Facebook Callback Exception]:', err)
     return NextResponse.redirect(
-      new URL(`/publicaciones?facebook_error=${encodeURIComponent(err.message || 'Error inesperado en callback de Facebook')}`, req.url)
+      new URL(`/configuracion?facebook_error=${encodeURIComponent(err.message || 'Error inesperado en callback de Facebook')}`, req.url)
     )
   }
 }

@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   const appOrigin = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
   if (error || !code) {
-    return NextResponse.redirect(`${appOrigin}/publicaciones?meli_error=${encodeURIComponent(error || 'Autorización cancelada')}`)
+    return NextResponse.redirect(`${appOrigin}/configuracion?meli_error=${encodeURIComponent(error || 'Autorización cancelada')}`)
   }
 
   try {
@@ -17,8 +17,8 @@ export async function GET(req: Request) {
     const redirectUri = process.env.MERCADOLIBRE_REDIRECT_URI || `${appOrigin}/api/mercadolibre/callback`
 
     if (!clientId || !clientSecret) {
-      // If server keys are not configured yet, redirect with friendly demo/connected message
-      return NextResponse.redirect(`${appOrigin}/publicaciones?meli_connected=true&meli_user=Cuenta+Concesionaria+Oficial`)
+      // If server keys are not configured yet, redirect with notice
+      return NextResponse.redirect(`${appOrigin}/configuracion?meli_error=${encodeURIComponent('Faltan credenciales MERCADOLIBRE_CLIENT_ID / SECRET en el servidor')}`)
     }
 
     // Exchange authorization code for access_token & refresh_token
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
 
     if (!tokenRes.ok || !tokenData.access_token) {
       console.error('[MercadoLibre Callback] Token exchange failed:', tokenData)
-      return NextResponse.redirect(`${appOrigin}/publicaciones?meli_error=${encodeURIComponent(tokenData.message || 'Error al obtener tokens de MercadoLibre')}`)
+      return NextResponse.redirect(`${appOrigin}/configuracion?meli_error=${encodeURIComponent(tokenData.message || 'Error al obtener tokens de MercadoLibre')}`)
     }
 
     // Fetch authorized user details
@@ -90,14 +90,14 @@ export async function GET(req: Request) {
       process.env.MERCADOLIBRE_REFRESH_TOKEN = tokenData.refresh_token
     }
 
-    // CRITICAL SECURITY: Redirect to publicaciones WITHOUT sensitive tokens in URL
-    const targetUrl = new URL(`${appOrigin}/publicaciones`)
+    // CRITICAL SECURITY: Redirect to configuracion WITHOUT sensitive tokens in URL
+    const targetUrl = new URL(`${appOrigin}/configuracion`)
     targetUrl.searchParams.set('meli_connected', 'true')
     targetUrl.searchParams.set('meli_user', userNickname)
 
     return NextResponse.redirect(targetUrl.toString())
   } catch (err: any) {
     console.error('[MercadoLibre Callback Error]:', err)
-    return NextResponse.redirect(`${appOrigin}/publicaciones?meli_error=${encodeURIComponent(err.message || 'Error en autenticación')}`)
+    return NextResponse.redirect(`${appOrigin}/configuracion?meli_error=${encodeURIComponent(err.message || 'Error en autenticación')}`)
   }
 }

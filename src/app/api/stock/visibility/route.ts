@@ -1,23 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStoredVisibility, saveStoredVisibility, VisibilityData } from '@/lib/services/visibility-service'
+import { requireAdminUser, requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
-// GET: Obtener marcas y vehículos ocultos
-export async function GET() {
-  const visibility = await getStoredVisibility()
+// GET: Obtener marcas y vehículos ocultos de la agencia del usuario
+export async function GET(req: NextRequest) {
+  const auth = await requireAuthenticatedUser(req)
+  if (!auth.authenticated) {
+    return auth.errorResponse
+  }
+
+  const visibility = await getStoredVisibility(auth.context.agencyId, auth.context.isOkmAccount)
   return NextResponse.json({
     success: true,
     hiddenBrands: visibility.hiddenBrands,
-    hiddenVehicles: visibility.hiddenVehicles
+    hiddenVehicles: visibility.hiddenVehicles,
   })
 }
 
-// POST: Alternar visibilidad (Solo Administrador)
+// POST: Alternar visibilidad (Solo Administrador de la agencia)
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAdminUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { action, id, brand, hiddenBrands: newBrands, hiddenVehicles: newVehicles } = body
 
-    const current = await getStoredVisibility()
+    const current = await getStoredVisibility(auth.context.agencyId, auth.context.isOkmAccount)
     let updatedBrands = [...current.hiddenBrands]
     let updatedVehicles = [...current.hiddenVehicles]
 
@@ -46,15 +57,15 @@ export async function POST(req: NextRequest) {
 
     const payload: VisibilityData = {
       hiddenBrands: updatedBrands,
-      hiddenVehicles: updatedVehicles
+      hiddenVehicles: updatedVehicles,
     }
 
-    await saveStoredVisibility(payload)
+    await saveStoredVisibility(payload, auth.context.agencyId, auth.context.isOkmAccount)
 
     return NextResponse.json({
       success: true,
       hiddenBrands: payload.hiddenBrands,
-      hiddenVehicles: payload.hiddenVehicles
+      hiddenVehicles: payload.hiddenVehicles,
     })
   } catch (err: any) {
     console.error('[API Visibility] POST Error:', err)

@@ -13,14 +13,17 @@ interface UseUserRoleReturn {
   loading: boolean
   user: User | null
   email: string
+  agencyId: string | null
 }
 
 let cachedRole: UserRole | null = null
 let cachedUser: User | null = null
+let cachedAgencyId: string | null = null
 
 export function useUserRole(): UseUserRoleReturn {
   const [role, setRole] = useState<UserRole>(cachedRole || 'vendedor')
   const [user, setUser] = useState<User | null>(cachedUser)
+  const [agencyId, setAgencyId] = useState<string | null>(cachedAgencyId)
   const [loading, setLoading] = useState<boolean>(!cachedRole)
 
   useEffect(() => {
@@ -33,26 +36,47 @@ export function useUserRole(): UseUserRoleReturn {
 
         if (!isMounted) return
 
-        if (currentUser) {
-          setUser(currentUser)
-          cachedUser = currentUser
+        if (!currentUser) {
+          cachedRole = null
+          cachedUser = null
+          cachedAgencyId = null
+          setRole('vendedor')
+          setUser(null)
+          setAgencyId(null)
+          return
+        }
 
-          const rawRole = currentUser.user_metadata?.role?.toLowerCase()
-          const email = currentUser.email?.toLowerCase() || ''
-          const isAdmin =
-            email === 'okmmotorschaco@gmail.com' ||
-            email === 'tomas.skarp@gmail.com' ||
-            rawRole === 'admin' ||
-            rawRole === 'administrador' ||
-            rawRole === 'owner' ||
-            rawRole === 'superadmin'
+        setUser(currentUser)
+        cachedUser = currentUser
 
-          const resolvedRole: UserRole = isAdmin ? 'admin' : 'vendedor'
+        // Obtener rol autoritativo desde el servidor (/api/auth/me)
+        try {
+          const res = await fetch('/api/auth/me', { cache: 'no-store' })
+          if (res.ok) {
+            const data = await res.json()
+            if (isMounted && data?.user) {
+              const resolvedRole: UserRole = data.user.isAdmin ? 'admin' : 'vendedor'
+              cachedRole = resolvedRole
+              cachedAgencyId = data.user.agencyId || null
+              setRole(resolvedRole)
+              setAgencyId(cachedAgencyId)
+              return
+            }
+          }
+        } catch {}
+
+        // Fallback seguro a user_metadata.role
+        const rawRole = currentUser.user_metadata?.role?.toLowerCase()
+        const isAdmin =
+          rawRole === 'admin' ||
+          rawRole === 'administrador' ||
+          rawRole === 'owner' ||
+          rawRole === 'superadmin'
+
+        const resolvedRole: UserRole = isAdmin ? 'admin' : 'vendedor'
+        if (isMounted) {
           setRole(resolvedRole)
           cachedRole = resolvedRole
-        } else {
-          setRole('vendedor')
-          cachedRole = 'vendedor'
         }
       } catch (e) {
         console.warn('[useUserRole] Error resolviendo rol:', e)
@@ -64,8 +88,6 @@ export function useUserRole(): UseUserRoleReturn {
 
     if (!cachedRole) {
       checkRole()
-    } else {
-      setLoading(false)
     }
 
     return () => {
@@ -79,6 +101,7 @@ export function useUserRole(): UseUserRoleReturn {
     isVendedor: role === 'vendedor',
     loading,
     user,
-    email: user?.email || ''
+    email: user?.email || '',
+    agencyId,
   }
 }

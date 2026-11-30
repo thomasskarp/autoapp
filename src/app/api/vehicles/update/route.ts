@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
 import { updateVehicleInCache } from '@/lib/services/vehicles-service'
+import { assertVehicleOwnership, requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 const ALLOWED_VEHICLE_FIELDS = new Set([
   'Marca', 'marca', 'Modelo', 'modelo', 'Version', 'version',
@@ -13,6 +13,11 @@ const ALLOWED_VEHICLE_FIELDS = new Set([
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { id, isOkm, fields } = body
 
@@ -35,29 +40,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'No se enviaron campos válidos para actualizar' }, { status: 400 })
     }
 
-    const supabase = createAdminClient()
-
-    // Determinar tabla si no se especifica explícitamente
-    let targetTable = isOkm ? 'DB_STOCK_OKM' : 'DB_STOCK'
-    
-    // Si isOkm no vino definido, verificamos si existe en DB_STOCK o DB_STOCK_OKM
-    if (isOkm === undefined) {
-      const { data: checkStock } = await supabase
-        .from('DB_STOCK')
-        .select('ID')
-        .eq('ID', id)
-        .maybeSingle()
-
-      if (!checkStock) {
-        targetTable = 'DB_STOCK_OKM'
-      }
+    const ownership = await assertVehicleOwnership(auth.adminClient, auth.context, String(id))
+    if (!ownership.found) {
+      return NextResponse.json({ error: 'Vehículo no encontrado' }, { status: 404 })
+    }
+    if (!ownership.authorized) {
+      return NextResponse.json({ error: 'No tenés permisos para modificar vehículos de otra agencia' }, { status: 403 })
     }
 
-    // Actualizar en base de datos
-    const { data, error } = await supabase
+    const targetTable = isOkm !== undefined
+      ? (isOkm ? 'DB_STOCK_OKM' : 'DB_STOCK')
+      : (ownership.isOkmTable ? 'DB_STOCK_OKM' : 'DB_STOCK')
+
+    const { data, error } = await auth.adminClient
       .from(targetTable)
-      .update(fields)
-      .eq('ID', id)
+      .update(sanitizedFields)
+      .eq('ID', String(id))
       .select()
 
     if (error) {
@@ -65,13 +63,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    // Actualizar inmediatamente la caché en RAM del servidor para que router.refresh()
-    // y consultas posteriores devuelvan los datos actualizados al milisegundo
-    updateVehicleInCache(id, fields)
+    updateVehicleInCache(String(id), sanitizedFields)
 
     return NextResponse.json({
       success: true,
-      updated: data?.[0] || fields,
+      updated: data?.[0] || sanitizedFields,
     })
   } catch (err: any) {
     console.error('Unhandled error in /api/vehicles/update:', err)

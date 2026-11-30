@@ -41,8 +41,40 @@ export async function POST(req: NextRequest) {
     }
 
     const newUserId = data.user.id
+    const slugBase = displayName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'agencia'
+    const uniqueSlug = `${slugBase}-${newUserId.slice(0, 8)}`
 
-    // Inicializar registros de inventario e integraciones limpios en APP_ENVIOS
+    // Intentar registrar en tablas relacionales agencies + user_profiles (si la migración SQL ya corrió)
+    try {
+      const { error: agencyErr } = await supabase.from('agencies').upsert({
+        id: newUserId,
+        name: displayName,
+        slug: uniqueSlug,
+      })
+
+      if (!agencyErr) {
+        await supabase.from('user_profiles').upsert({
+          id: newUserId,
+          agency_id: newUserId,
+          full_name: displayName,
+          role: 'owner',
+        })
+        await supabase.auth.admin.updateUserById(newUserId, {
+          user_metadata: {
+            ...data.user.user_metadata,
+            agency_id: newUserId,
+            role: 'owner',
+          },
+        })
+      }
+    } catch {
+      // Tablas relacionales aún no migradas; continúa con fallback APP_ENVIOS
+    }
+
+    // Inicializar registros de inventario e integraciones limpios en APP_ENVIOS (compatibilidad pre-migración)
     try {
       await Promise.all([
         supabase.from('APP_ENVIOS').insert({

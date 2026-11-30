@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const formData = await req.formData()
     // Support both 'files' array and single 'file' or multiple entries
     const rawFiles = [
@@ -19,7 +24,7 @@ export async function POST(req: Request) {
       )
     }
 
-    const supabase = createAdminClient()
+    const supabase = auth.adminClient
     const uploadedUrls: string[] = []
 
     for (const file of validFiles) {

@@ -14,11 +14,14 @@ export const revalidate = 0
 export default async function StockPage() {
   const supabase = await createClient()
   const accountContext = await getAccountContext(supabase)
-  const isAdmin = accountContext.role === 'admin' || accountContext.role === 'owner'
+  const isAdmin =
+    accountContext.role === 'admin' ||
+    accountContext.role === 'owner' ||
+    accountContext.role === 'superadmin'
 
   const [unfilteredVehicles, visibility] = await Promise.all([
     getAllCachedVehicles(),
-    getStoredVisibility()
+    getStoredVisibility(accountContext.agencyId, accountContext.isOkmAccount)
   ])
 
   // Filtrar inventario según la agencia a la que pertenece el usuario
