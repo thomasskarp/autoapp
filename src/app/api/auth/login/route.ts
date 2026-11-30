@@ -30,6 +30,7 @@ export async function POST(request: NextRequest) {
                 secure: !isLocalHttp,
                 sameSite: 'lax',
                 path: '/',
+                maxAge: options?.maxAge || 60 * 60 * 24 * 365,
               })
             })
           },

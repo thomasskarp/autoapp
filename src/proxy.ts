@@ -32,6 +32,7 @@ export async function proxy(request: NextRequest) {
               secure: !isLocalHttp,
               sameSite: 'lax',
               path: '/',
+              maxAge: options?.maxAge || 60 * 60 * 24 * 365,
             })
           )
         },
@@ -41,16 +42,23 @@ export async function proxy(request: NextRequest) {
 
   const isAuthRoute = pathname === '/login'
 
-  // Cryptographic session verification via Supabase Auth JWT (instant in-memory validation)
+  // Cryptographic session verification & token refresh via Supabase Auth
   let isAuthenticated = false
   try {
-    const { data: { session }, error } = await supabase.auth.getSession()
-    if (session?.user && !error) {
+    const { data: { user }, error } = await supabase.auth.getUser()
+    if (user && !error) {
       isAuthenticated = true
     }
   } catch (err) {
     console.error('[Proxy Auth] Error verifying session token:', err)
     isAuthenticated = false
+  }
+
+  // Si ya está autenticado e intenta acceder a /login, redirigir directo a /stock
+  if (isAuthenticated && isAuthRoute) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/stock'
+    return NextResponse.redirect(url)
   }
 
   if (!isAuthenticated && !isAuthRoute) {

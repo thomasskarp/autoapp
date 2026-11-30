@@ -14,11 +14,11 @@ interface HeaderProps {
 
 export function Header({ title, subtitle, agencyName, titleAddon, titleExtra, actions }: HeaderProps) {
   return (
-    <header className="flex items-center justify-between px-6 py-4"
+    <header className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 py-3.5 sm:py-4"
       style={{ borderBottom: '1px solid #1F2337', background: '#0F1117' }}>
 
-      {/* Left: Title + Reserved Agency Name Slot */}
-      <div className="flex items-center gap-3">
+      {/* Title + Reserved Agency Name Slot (Centered on phone, Left-aligned on web) */}
+      <div className="flex items-center justify-center sm:justify-start gap-2.5 sm:gap-3 w-full sm:w-auto text-center sm:text-left flex-wrap">
         <h1 className="text-xl sm:text-2xl font-black tracking-tight" style={{ color: '#FFFFFF' }}>{title}</h1>
         {titleAddon}
         {titleExtra}
@@ -33,10 +33,12 @@ export function Header({ title, subtitle, agencyName, titleAddon, titleExtra, ac
         {subtitle && <span className="text-xs sm:text-sm font-semibold text-[#9CA3AF]">{subtitle}</span>}
       </div>
 
-      {/* Right: Actions */}
-      <div className="flex items-center gap-3">
-        {actions}
-      </div>
+      {/* Actions (Centered on phone, Right-aligned on web) */}
+      {actions && (
+        <div className="flex items-center justify-center sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto flex-wrap">
+          {actions}
+        </div>
+      )}
     </header>
   )
 }

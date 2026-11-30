@@ -50,6 +50,9 @@ function getPayloadFromHash() {
 
   if (hash.startsWith('#autoapp=')) {
     const raw = hash.replace('#autoapp=', '')
+    if (raw === 'ready') {
+      return { platform: 'facebook', isReadyFlag: true }
+    }
     const data = decodePayload(raw)
     return data ? { platform: 'facebook', data } : null
   }
@@ -2271,31 +2274,58 @@ async function init() {
   if (window.location.hostname.includes('facebook.com')) {
     let carData = null
 
-    // Priorizar chrome.storage.local porque contiene las imágenes completas en base64
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      try {
-        const stored = await chrome.storage.local.get(['fb_active_car', 'active_car'])
-        if (stored && (stored.fb_active_car || stored.active_car)) {
-          carData = stored.fb_active_car || stored.active_car
+    const retrieveCarData = async () => {
+      let candidate = null
+      // Priorizar chrome.storage.local porque contiene las imágenes completas en base64
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        try {
+          const stored = await chrome.storage.local.get(['fb_active_car', 'active_car'])
+          if (stored && (stored.fb_active_car || stored.active_car)) {
+            candidate = stored.fb_active_car || stored.active_car
+          }
+        } catch (e) {}
+      }
+
+      const curHashPayload = getPayloadFromHash()
+      if (curHashPayload && curHashPayload.platform === 'facebook' && curHashPayload.data) {
+        if (candidate) {
+          candidate = {
+            ...curHashPayload.data,
+            ...candidate,
+            images: (candidate.images && candidate.images.length > 0) ? candidate.images : (curHashPayload.data.images || []),
+            photoLinks: (candidate.photoLinks && candidate.photoLinks.length > 0) ? candidate.photoLinks : (curHashPayload.data.photoLinks || [])
+          }
+        } else {
+          candidate = curHashPayload.data
         }
-      } catch (e) {}
+      }
+      return candidate
     }
 
-    // Si viene del hash, fusionar con el storage para asegurar que las fotos y metadatos coexistan
-    if (hashPayload && hashPayload.platform === 'facebook') {
-      if (carData) {
-        carData = {
-          ...hashPayload.data,
-          ...carData,
-          images: (carData.images && carData.images.length > 0) ? carData.images : (hashPayload.data.images || []),
-          photoLinks: (carData.photoLinks && carData.photoLinks.length > 0) ? carData.photoLinks : (hashPayload.data.photoLinks || [])
+    carData = await retrieveCarData()
+
+    // Si aún no se encontró pero el hash indica autoapp (#autoapp), reintentar durante unos segundos
+    if (!carData && window.location.hash.includes('autoapp')) {
+      console.log('⏳ [Auto-Cyborg 360] Esperando datos del vehículo desde AutoApp...')
+      let retries = 0
+      const pollInterval = setInterval(async () => {
+        retries++
+        carData = await retrieveCarData()
+        if (carData || retries > 15) {
+          clearInterval(pollInterval)
+          if (carData) {
+            console.log('🚗 [Auto-Cyborg 360] Vehículo recibido exitosamente:', carData)
+            initFacebookMarketplaceAutomation(carData)
+          } else {
+            console.warn('⚠️ [Auto-Cyborg 360] No se pudo recuperar datos de publicación desde AutoApp.')
+          }
         }
-      } else {
-        carData = hashPayload.data
-      }
+      }, 400)
+      return
     }
 
     if (carData) {
+      console.log('🚗 [Auto-Cyborg 360] Iniciando automatización para vehículo:', carData)
       initFacebookMarketplaceAutomation(carData)
     }
     return

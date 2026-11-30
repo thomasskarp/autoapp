@@ -17,9 +17,12 @@ export default function LoginPage() {
   const supabase = createClient()
 
   useEffect(() => {
-    // Al entrar a /login, limpiar cualquier sesión o cookie anterior
-    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
-    supabase.auth.signOut().catch(() => {})
+    // Si ya existe una sesión activa y válida, redirigir directo a /stock
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session?.user) {
+        window.location.replace('/stock')
+      }
+    }).catch(() => {})
   }, [])
 
   const handleLogin = async (e: React.FormEvent) => {

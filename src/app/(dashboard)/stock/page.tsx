@@ -43,15 +43,15 @@ export default async function StockPage() {
       <Header
         title="Stock"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-center gap-2 w-full sm:w-auto">
             <ExportExcelButton vehicles={exportVehicles} />
-            <Link href="/stock/nuevo" className="btn-primary">
+            <Link href="/stock/nuevo" className="btn-primary whitespace-nowrap">
               <Plus size={16} /> Nuevo Vehículo
             </Link>
           </div>
         }
       />
-      <div className="p-6 animate-in">
+      <div className="p-3 sm:p-6 animate-in w-full max-w-md sm:max-w-2xl md:max-w-none mx-auto">
         <StockTable 
           vehicles={allVehicles}
           initialIsAdmin={!!isAdmin}

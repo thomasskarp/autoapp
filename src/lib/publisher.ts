@@ -348,7 +348,7 @@ export async function publishToFacebookMarketplace(
   // The full data and all base64 images are already securely stored in chrome.storage.local via setExtensionStorage.
   const httpPhotosOnly = (car.photoLinks || [])
     .filter((l: string) => typeof l === 'string' && l.startsWith('http'))
-    .slice(0, 8)
+    .slice(0, 10)
 
   const lightweightMeta = {
     id: car.id,
@@ -368,16 +368,23 @@ export async function publishToFacebookMarketplace(
     Tipo_Vehiculo: car.Tipo_Vehiculo,
     photoLinks: httpPhotosOnly,
     imagenPath: (typeof car.imagenPath === 'string' && car.imagenPath.startsWith('http')) ? car.imagenPath : null,
-    descripcion: (car.descripcion || '').slice(0, 300)
+    descripcion: (car.descripcion || '').slice(0, 600)
   }
 
   let targetUrl = 'https://www.facebook.com/marketplace/create/vehicle'
   try {
     const encodedMeta = encodeURIComponent(JSON.stringify(lightweightMeta))
-    if (encodedMeta.length < 1500) {
+    if (encodedMeta.length < 8000) {
       targetUrl = `https://www.facebook.com/marketplace/create/vehicle#autoapp=${encodedMeta}`
     } else {
-      targetUrl = `https://www.facebook.com/marketplace/create/vehicle#autoapp=ready`
+      // Si el payload es muy grande, compactar fotos y texto para garantizar que siempre viaje en el hash
+      const compactMeta = {
+        ...lightweightMeta,
+        photoLinks: httpPhotosOnly.slice(0, 3),
+        descripcion: (car.descripcion || '').slice(0, 250)
+      }
+      const compactEncoded = encodeURIComponent(JSON.stringify(compactMeta))
+      targetUrl = `https://www.facebook.com/marketplace/create/vehicle#autoapp=${compactEncoded}`
     }
   } catch {
     targetUrl = 'https://www.facebook.com/marketplace/create/vehicle'

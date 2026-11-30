@@ -379,14 +379,14 @@ export function StockTable({
       />
 
       {/* Top Bar 1: Stock vs Usados tabs + Search bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 card p-3.5">
-        <div className="flex items-center gap-1.5 bg-[#0F1117] p-1.5 rounded-xl border border-[#1F2337]">
+      <div className="flex flex-col sm:flex-row flex-wrap items-center justify-between gap-3 card p-3 sm:p-3.5">
+        <div className="flex items-center justify-center gap-1.5 bg-[#0F1117] p-1.5 rounded-xl border border-[#1F2337] w-full sm:w-auto">
           <button
             onClick={() => {
               setSelectedTab('USADOS')
               setFilterBrand('Todas')
             }}
-            className="px-5 py-2 rounded-lg text-sm font-black transition-all flex items-center gap-2 tracking-wide"
+            className="flex-1 sm:flex-initial px-4 sm:px-5 py-2 rounded-lg text-sm font-black transition-all flex items-center justify-center gap-2 tracking-wide"
             style={{
               background: selectedTab === 'USADOS' ? '#FACC15' : 'transparent',
               color: selectedTab === 'USADOS' ? '#000' : '#8B8FA8',
@@ -400,7 +400,7 @@ export function StockTable({
               setSelectedTab('0KM')
               setFilterBrand('Todas')
             }}
-            className="px-5 py-2 rounded-lg text-sm font-black transition-all flex items-center gap-2 tracking-wide"
+            className="flex-1 sm:flex-initial px-4 sm:px-5 py-2 rounded-lg text-sm font-black transition-all flex items-center justify-center gap-2 tracking-wide"
             style={{
               background: selectedTab === '0KM' ? '#FDE047' : 'transparent',
               color: selectedTab === '0KM' ? '#000' : '#8B8FA8',
@@ -411,7 +411,7 @@ export function StockTable({
         </div>
 
         {/* Search input + View mode toggle */}
-        <div className="flex items-center gap-2 flex-1 min-w-[260px] max-w-lg justify-end">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 sm:min-w-[260px] sm:max-w-lg sm:justify-end">
           <div className="relative flex-1">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2" style={{ color: '#8B8FA8' }} />
             <input
@@ -451,8 +451,8 @@ export function StockTable({
       </div>
 
       {/* Top Bar 2: Quick Brand Selector Pills & Expand/Collapse Controls */}
-      <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1.5 no-scrollbar">
-        <div className="flex items-center gap-2 flex-nowrap">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-1.5">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar flex-nowrap w-full sm:w-auto">
           <button
             onClick={() => setFilterBrand('Todas')}
             className="px-4 py-2 rounded-full text-xs sm:text-sm font-extrabold transition-all flex-shrink-0 tracking-wide"
@@ -490,15 +490,15 @@ export function StockTable({
         </div>
 
         {/* Global Collapse/Expand toggles */}
-        <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+        <div className="flex items-center justify-center sm:justify-end gap-2 w-full sm:w-auto sm:ml-auto flex-shrink-0">
           <button
             onClick={expandAll}
-            className="text-xs font-bold text-[#8B8FA8] hover:text-[#FFFFFF] transition-colors px-2 py-1 bg-[#13161F] rounded-lg border border-[#1F2337] cursor-pointer">
+            className="flex-1 sm:flex-initial text-center text-xs font-bold text-[#8B8FA8] hover:text-[#FFFFFF] transition-colors px-3 py-1.5 bg-[#13161F] rounded-lg border border-[#1F2337] cursor-pointer">
             Expandir todo
           </button>
           <button
             onClick={collapseAll}
-            className="text-xs font-bold text-[#8B8FA8] hover:text-[#FFFFFF] transition-colors px-2 py-1 bg-[#13161F] rounded-lg border border-[#1F2337] cursor-pointer">
+            className="flex-1 sm:flex-initial text-center text-xs font-bold text-[#8B8FA8] hover:text-[#FFFFFF] transition-colors px-3 py-1.5 bg-[#13161F] rounded-lg border border-[#1F2337] cursor-pointer">
             Colapsar todo
           </button>
         </div>
@@ -525,23 +525,23 @@ export function StockTable({
             }`}>
               <div
                 onClick={() => toggleBrandCollapse(brandName)}
-                className="px-5 py-4 flex items-center justify-between cursor-pointer select-none transition-colors hover:bg-[#1A1D28]"
+                className="px-4 sm:px-5 py-3 sm:py-4 flex items-center justify-between cursor-pointer select-none transition-colors hover:bg-[#1A1D28]"
                 style={{ background: '#13161F', borderBottom: isCollapsed ? 'none' : '1px solid #1F2337' }}>
                 
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg flex items-center justify-center font-black text-sm"
+                <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center font-black text-xs sm:text-sm flex-shrink-0"
                     style={{ background: '#FFFFFF15', color: '#FFFFFF', border: '1px solid #FFFFFF30' }}>
                     {brandName.slice(0, 2).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="font-black text-base sm:text-lg tracking-wide uppercase" style={{ color: '#FFFFFF' }}>{brandName}</h3>
-                    <p className="text-xs font-bold" style={{ color: '#9CA3AF' }}>
+                  <div className="min-w-0">
+                    <h3 className="font-black text-sm sm:text-lg tracking-wide uppercase truncate" style={{ color: '#FFFFFF' }}>{brandName}</h3>
+                    <p className="text-[11px] sm:text-xs font-bold truncate" style={{ color: '#9CA3AF' }}>
                       {brandVehicles.length} unidad{brandVehicles.length !== 1 ? 'es' : ''} {hasMore && `(mostrando ${visibleVehicles.length})`}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 sm:gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
                   {/* Botón minimalista '-' para Administrador: sin texto, oculta/habilita la marca */}
                   {isAdmin && (
                     <button
@@ -560,18 +560,18 @@ export function StockTable({
                     </button>
                   )}
 
-                  <span className="text-xs sm:text-sm font-extrabold px-3 py-1 rounded-full"
+                  <span className="text-xs sm:text-sm font-extrabold px-2.5 sm:px-3 py-1 rounded-full"
                     style={{ background: '#FFFFFF15', color: '#FFFFFF', border: '1px solid #FFFFFF30' }}>
                     {brandVehicles.length} autos
                   </span>
-                  {isCollapsed ? <ChevronRight size={20} style={{ color: '#9CA3AF' }} /> : <ChevronDown size={20} style={{ color: '#9CA3AF' }} />}
+                  {isCollapsed ? <ChevronRight size={18} className="sm:w-5 sm:h-5" style={{ color: '#9CA3AF' }} /> : <ChevronDown size={18} className="sm:w-5 sm:h-5" style={{ color: '#9CA3AF' }} />}
                 </div>
               </div>
 
               {!isCollapsed && (
-                <div className="p-4 bg-[#0F1117]">
+                <div className="p-3 sm:p-4 bg-[#0F1117]">
                   {viewMode === 'grid' ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 justify-items-center sm:justify-items-stretch">
                       {visibleVehicles.map(v => {
                         const isCarHidden = hiddenVehicles.includes(String(v.ID))
                         return (
@@ -852,7 +852,7 @@ function VehicleInteractiveCard({
 
   return (
     <div
-      className={`card group overflow-hidden flex flex-col transition-all duration-200 relative ${
+      className={`card group overflow-hidden flex flex-col transition-all duration-200 relative w-full max-w-sm sm:max-w-none mx-auto ${
         isCarHidden
           ? 'opacity-40 grayscale contrast-75 bg-[#0D0F15] border-[#2A2F45]'
           : 'hover:border-[#FACC1580] hover:shadow-xl bg-[#13161F] border-[#1F2337]'
@@ -870,7 +870,7 @@ function VehicleInteractiveCard({
 
       {/* 100% CLEAN PHOTO HEADER (NO CODE TAGS, NO EEA28625, NO BULK, NO TEMP) */}
       <div
-        className="w-full h-44 relative overflow-hidden bg-[#1A1D28] flex items-center justify-center cursor-pointer"
+        className="w-full h-48 sm:h-44 relative overflow-hidden bg-[#1A1D28] flex items-center justify-center cursor-pointer"
         onClick={() => onSelectVehicle(v)}>
         {coverImg ? (
           <img
@@ -935,19 +935,19 @@ function VehicleInteractiveCard({
             />
           ) : (
             <h3
-              className="font-extrabold text-base leading-tight cursor-pointer transition-colors hover:text-[#FACC15] line-clamp-1 flex items-center justify-between"
+              className="font-extrabold text-base leading-tight cursor-pointer transition-colors hover:text-[#FACC15] line-clamp-1 flex items-center justify-between text-center sm:text-left"
               style={{ color: '#F8FAFC' }}
               onClick={() => {
                 setEditingField('title')
                 setFieldValue(v.Modelo || '')
               }}
               title="Haz clic para modificar el título directamente">
-              <span>{name}</span>
+              <span className="w-full truncate">{name}</span>
             </h3>
           )}
 
           {/* Year / Km Specs (Clickable to edit directly) */}
-          <div className="flex items-center gap-2 text-sm font-semibold mt-1" style={{ color: '#94A3B8' }}>
+          <div className="flex items-center justify-center sm:justify-start gap-2 text-sm font-semibold mt-1" style={{ color: '#94A3B8' }}>
             {editingField === 'year' ? (
               <input
                 autoFocus
