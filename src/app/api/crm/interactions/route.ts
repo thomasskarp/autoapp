@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { Interaccion } from '@/lib/supabase/types'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(request)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const { searchParams } = new URL(request.url)
     const leadId = searchParams.get('leadId')
 
@@ -11,12 +16,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Parámetro leadId requerido' }, { status: 400 })
     }
 
-    let supabase: any
-    try {
-      supabase = createAdminClient()
-    } catch {
-      supabase = await createClient()
-    }
+    const supabase = auth.adminClient
 
     const { data: interactions, error } = await supabase
       .from('DB_INTERACCIONES')
@@ -40,6 +40,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(request)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await request.json()
     const { leadId, detalle, remitente = 'ASESOR', tipo = 'WHATSAPP', vendedor, patente } = body
 
@@ -47,12 +52,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Campos leadId y detalle son obligatorios' }, { status: 400 })
     }
 
-    let supabase: any
-    try {
-      supabase = createAdminClient()
-    } catch {
-      supabase = await createClient()
-    }
+    const supabase = auth.adminClient
 
     const newInteraction: Partial<Interaccion> = {
       ID: crypto.randomUUID(),
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
       Detalle_Conversacion: detalle,
       Remitente: remitente,
       Tipo_Interaccion: tipo,
-      Vendedor: vendedor || 'Asesor Comercial',
+      Vendedor: vendedor || auth.context.name || 'Asesor Comercial',
       Patente: patente || null,
       Fecha: new Date().toISOString(),
       created_at: new Date().toISOString(),

@@ -1,17 +1,22 @@
-import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
   return handleSync(req)
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   return handleSync(req)
 }
 
-async function handleSync(req: Request) {
+async function handleSync(req: NextRequest) {
   try {
-    const supabase = createAdminClient()
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
+    const supabase = auth.adminClient
     const url = new URL(req.url)
     const origin = url.origin
 

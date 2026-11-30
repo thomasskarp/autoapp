@@ -1,5 +1,4 @@
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { NextRequest, NextResponse } from 'next/server'
 import {
   getCRMConnectionsOverview,
   saveMetaConnection,
@@ -7,20 +6,28 @@ import {
   saveWhatsAppCloudConnection,
   disconnectProvider
 } from '@/lib/services/crm-connections'
+import { requireAdminUser, requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const supabase = await createClient()
-    const overview = await getCRMConnectionsOverview(supabase)
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+    const overview = await getCRMConnectionsOverview(auth.userClient)
     return NextResponse.json({ success: true, connections: overview })
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 })
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const supabase = await createClient()
+    const auth = await requireAdminUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+    const supabase = auth.userClient
     const body = await req.json()
     const { action, provider, data } = body
 

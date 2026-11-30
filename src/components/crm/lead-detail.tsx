@@ -49,7 +49,7 @@ function parseChannelInfo(lead: Lead) {
     const rMatch = notas.match(/RECIPIENT_ID:\s*(\w+)/i)
     return {
       channel: 'INSTAGRAM_DM',
-      label: 'Instagram DM (@okmmotors)',
+      label: 'Instagram DM',
       color: '#E1306C',
       recipientId: rMatch ? rMatch[1] : undefined
     }
@@ -58,7 +58,7 @@ function parseChannelInfo(lead: Lead) {
     const cMatch = notas.match(/COMMENT_ID:\s*([^\n\r]+)/i)
     return {
       channel: 'INSTAGRAM_COMMENT',
-      label: 'Instagram Comentario (@okmmotors)',
+      label: 'Instagram Comentario',
       color: '#F472B6',
       commentId: cMatch ? cMatch[1].trim() : undefined
     }

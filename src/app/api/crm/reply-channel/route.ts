@@ -1,8 +1,13 @@
-import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { NextRequest, NextResponse } from 'next/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { leadId, channel, replyText, manualStage, metadata = {} } = body
 
@@ -13,7 +18,7 @@ export async function POST(req: Request) {
       }, { status: 400 })
     }
 
-    const supabase = createAdminClient()
+    const supabase = auth.adminClient
     const origin = new URL(req.url).origin
     let channelResult: any = null
 

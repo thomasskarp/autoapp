@@ -11,20 +11,18 @@ import {
 import { useInfoPrice } from '@/context/info-price-context'
 
 const navItems = [
-  { href: '/stock',         icon: Car,             label: 'Stock' },
-  { href: '/crm',           icon: Users,           label: 'ARM' },
+  { href: '/stock', icon: Car,   label: 'Stock', matchPrefixes: ['/stock'] },
+  { href: '/arm',   icon: Users, label: 'ARM',   matchPrefixes: ['/arm', '/crm'] },
 ]
 
-import { useState, useEffect } from 'react'
+import { useSyncExternalStore } from 'react'
+
+const emptySubscribe = () => () => {}
 
 export function Sidebar() {
   const pathname = usePathname()
   const { showInfoPrice, toggleInfoPrice } = useInfoPrice()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false)
 
   const handleLogout = async () => {
     try {
@@ -73,8 +71,8 @@ export function Sidebar() {
 
         {/* Nav */}
         <nav className="flex flex-col gap-1 flex-1 w-full px-2">
-          {navItems.map(({ href, icon: Icon, label }) => {
-            const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href)
+          {navItems.map(({ href, icon: Icon, label, matchPrefixes }) => {
+            const isActive = matchPrefixes.some(p => pathname.startsWith(p))
             return (
               <Link key={href} href={href}
                 title={label}
@@ -163,10 +161,10 @@ export function Sidebar() {
 
         {/* ARM */}
         {(() => {
-          const isCrmActive = pathname.startsWith('/crm')
+          const isCrmActive = pathname.startsWith('/arm') || pathname.startsWith('/crm')
           return (
             <Link
-              href="/crm"
+              href="/arm"
               prefetch={true}
               className="flex flex-col items-center justify-center gap-1 py-1 px-3 rounded-xl transition-all"
               style={{

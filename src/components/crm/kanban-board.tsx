@@ -1,13 +1,12 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Lead, LeadStage } from '@/lib/supabase/types'
 import { stageConfig } from '@/lib/utils'
 import { LeadCard } from './lead-card'
 import { LeadDetail } from './lead-detail'
 import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
-import { Search, ChevronDown, RefreshCw, MessageSquare, AlertCircle, Sparkles, CheckCircle2 } from 'lucide-react'
+import { Search, ChevronDown, RefreshCw, Sparkles } from 'lucide-react'
 
 const STAGES: LeadStage[] = [
   'SIN_RESPONDER',
@@ -30,8 +29,15 @@ function normalizeLeadStage(rawStage?: string): LeadStage {
   return rawStage as LeadStage
 }
 
-export function KanbanBoard({ leads }: { leads: Lead[] }) {
+export function KanbanBoard({
+  leads,
+  onLeadUpdated,
+}: {
+  leads: Lead[]
+  onLeadUpdated?: (lead: Lead) => void
+}) {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
+  const [prevLeadsProp, setPrevLeadsProp] = useState<Lead[]>(leads)
   const [localLeads, setLocalLeads] = useState<Lead[]>(leads)
   const [searchLead, setSearchLead] = useState('')
   const [stageLimits, setStageLimits] = useState<Record<string, number>>({})
@@ -39,18 +45,50 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
   const [isSyncingChannels, setIsSyncingChannels] = useState(false)
   const [syncStatusMsg, setSyncStatusMsg] = useState<string | null>(null)
 
-  const router = useRouter()
   const supabase = createClient()
 
-  // Sincronizar props entrantes
-  useEffect(() => {
+  if (leads !== prevLeadsProp) {
+    setPrevLeadsProp(leads)
     setLocalLeads(leads)
-  }, [leads])
+  }
+
+  // Función para sincronizar en tiempo real los canales (MeLi, IG, FB, etc.)
+  const handleSyncAllChannels = useCallback(async (silent: boolean = false) => {
+    try {
+      setIsSyncingChannels(true)
+      if (!silent) setSyncStatusMsg('Sincronizando chats de MercadoLibre, Instagram y Facebook...')
+      const res = await fetch('/api/crm/sync-channels', { method: 'POST' })
+      const data = await res.json()
+
+      if (data.success && Array.isArray(data.leads) && data.leads.length > 0) {
+        setLocalLeads(prev => {
+          const map = new Map(prev.map(l => [l.ID, l]))
+          for (const newL of data.leads) {
+            map.set(newL.ID, newL)
+          }
+          return Array.from(map.values())
+        })
+        if (!silent) setSyncStatusMsg(`¡Sincronizado! Se centralizaron ${data.totalSynced} chats entrantes.`)
+      } else if (!silent) {
+        setSyncStatusMsg('Bandejas al día: no hay nuevos chats sin responder.')
+      }
+    } catch {
+      if (!silent) setSyncStatusMsg('Aviso: Error al sincronizar algunos canales.')
+    } finally {
+      setIsSyncingChannels(false)
+      if (!silent) {
+        setTimeout(() => setSyncStatusMsg(null), 4000)
+      }
+    }
+  }, [])
 
   // Sincronización automática de todos los canales de venta al montar
   useEffect(() => {
-    handleSyncAllChannels(true)
-  }, [])
+    const timer = setTimeout(() => {
+      void handleSyncAllChannels(true)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [handleSyncAllChannels])
 
   // Suscripción Realtime a eventos de DB_LEADS
   useEffect(() => {
@@ -71,7 +109,7 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
             setLocalLeads(prev => prev.map(l => l.ID === updatedLead.ID ? updatedLead : l))
             setSelectedLead(prev => prev?.ID === updatedLead.ID ? updatedLead : prev)
           } else if (payload.eventType === 'DELETE') {
-            const oldId = (payload.old as any)?.ID
+            const oldId = (payload.old as { ID?: string } | null)?.ID
             setLocalLeads(prev => prev.filter(l => l.ID !== oldId))
             setSelectedLead(prev => prev?.ID === oldId ? null : prev)
           }
@@ -86,36 +124,6 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
     }
   }, [supabase])
 
-  // Función para sincronizar en tiempo real los canales (MeLi, IG, FB, etc.)
-  const handleSyncAllChannels = async (silent: boolean = false) => {
-    try {
-      setIsSyncingChannels(true)
-      if (!silent) setSyncStatusMsg('Sincronizando chats de MercadoLibre, Instagram y Facebook...')
-      const res = await fetch('/api/crm/sync-channels', { method: 'POST' })
-      const data = await res.json()
-
-      if (data.success && Array.isArray(data.leads) && data.leads.length > 0) {
-        setLocalLeads(prev => {
-          const map = new Map(prev.map(l => [l.ID, l]))
-          for (const newL of data.leads) {
-            map.set(newL.ID, newL)
-          }
-          return Array.from(map.values())
-        })
-        if (!silent) setSyncStatusMsg(`¡Sincronizado! Se centralizaron ${data.totalSynced} chats entrantes.`)
-      } else if (!silent) {
-        setSyncStatusMsg('Bandejas al día: no hay nuevos chats sin responder.')
-      }
-    } catch (e: any) {
-      if (!silent) setSyncStatusMsg('Aviso: Error al sincronizar algunos canales.')
-    } finally {
-      setIsSyncingChannels(false)
-      if (!silent) {
-        setTimeout(() => setSyncStatusMsg(null), 4000)
-      }
-    }
-  }
-
   // Filter leads by search term (name, phone, vehicle of interest, message notes)
   const filteredLeads = useMemo(() => {
     if (!searchLead.trim()) return localLeads
@@ -129,6 +137,7 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
   }, [localLeads, searchLead])
 
   const moveCard = async (leadId: string, newStage: LeadStage) => {
+    const targetLead = localLeads.find(l => l.ID === leadId)
     // Optimistic update
     setLocalLeads(prev =>
       prev.map(l => l.ID === leadId ? { ...l, Etapa: newStage } : l)
@@ -136,8 +145,15 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
     if (selectedLead?.ID === leadId) {
       setSelectedLead(prev => prev ? { ...prev, Etapa: newStage } : null)
     }
-    // Persist to Supabase
-    await supabase.from('DB_LEADS').update({ Etapa: newStage }).eq('ID', leadId)
+    if (targetLead && onLeadUpdated) {
+      onLeadUpdated({ ...targetLead, Etapa: newStage })
+    }
+    // Persist via authenticated API route
+    await fetch('/api/crm/leads', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: leadId, fields: { Etapa: newStage } }),
+    }).catch(err => console.warn('[Kanban] Error actualizando etapa:', err))
   }
 
   const loadMoreForStage = (stage: string, step: number = 10) => {
@@ -324,6 +340,7 @@ export function KanbanBoard({ leads }: { leads: Lead[] }) {
             onLeadUpdated={(updated) => {
               setLocalLeads(prev => prev.map(l => l.ID === updated.ID ? updated : l))
               setSelectedLead(updated)
+              onLeadUpdated?.(updated)
             }}
           />
         )}

@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { Lead, LeadStage, Interaccion } from '@/lib/supabase/types'
 import { stageConfig, timeAgo } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
 import {
   MessageSquare, Search, Send, Lock, Sparkles, Phone, ExternalLink,
   Car, Shield, CheckCircle2, AlertCircle, RefreshCw, User, Calendar,
@@ -96,7 +95,6 @@ export function OmnichannelInbox({ leads, onLeadUpdated }: OmnichannelInboxProps
   const [tradeInEstimated, setTradeInEstimated] = useState<number | null>(null)
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const supabase = createClient()
 
   const selectedLead = useMemo(() => {
     return leads.find(l => l.ID === selectedLeadId) || leads[0] || null
@@ -242,10 +240,14 @@ export function OmnichannelInbox({ leads, onLeadUpdated }: OmnichannelInboxProps
         }
         setInteractions(prev => [...prev, newMsg])
 
-        // Si estaba en SIN_RESPONDER, actualizar a VISITA o FOTOS_INFO
+        // Si estaba en SIN_RESPONDER, actualizar a VISITA
         if (selectedLead.Etapa === 'SIN_RESPONDER') {
           const nextStage: LeadStage = 'VISITA'
-          await supabase.from('DB_LEADS').update({ Etapa: nextStage }).eq('ID', selectedLead.ID)
+          await fetch('/api/crm/leads', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: selectedLead.ID, fields: { Etapa: nextStage } }),
+          }).catch(() => {})
           onLeadUpdated?.({ ...selectedLead, Etapa: nextStage })
         }
       }
@@ -263,24 +265,50 @@ export function OmnichannelInbox({ leads, onLeadUpdated }: OmnichannelInboxProps
   const handleStageChange = async (newStage: LeadStage) => {
     if (!selectedLead) return
     const updated = { ...selectedLead, Etapa: newStage }
-    await supabase.from('DB_LEADS').update({ Etapa: newStage }).eq('ID', selectedLead.ID)
     onLeadUpdated?.(updated)
+    await fetch('/api/crm/leads', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: selectedLead.ID, fields: { Etapa: newStage } }),
+    }).catch(() => {})
   }
 
   // Cambio de temperatura desde la ficha 360
   const handleTempChange = async (newTemp: 'CALIENTE' | 'TIBIO' | 'FRIO') => {
     if (!selectedLead) return
     const updated = { ...selectedLead, Temperatura: newTemp }
-    await supabase.from('DB_LEADS').update({ Temperatura: newTemp }).eq('ID', selectedLead.ID)
     onLeadUpdated?.(updated)
+    await fetch('/api/crm/leads', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: selectedLead.ID, fields: { Temperatura: newTemp } }),
+    }).catch(() => {})
   }
 
-  // Estimación de tasación rápida (Twenty-style custom valuation)
-  const handleEstimateTradeIn = () => {
-    if (!tradeInBrand || !tradeInYear) return
-    // Cálculo simulado con margen de agencia 20%
-    const baseVal = 14500000
-    setTradeInEstimated(baseVal * 0.82)
+  // Estimación de tasación real usando el motor InfoAuto
+  const handleEstimateTradeIn = async () => {
+    if (!tradeInBrand.trim() || !tradeInYear.trim()) return
+    const parts = tradeInBrand.trim().split(/\s+/)
+    const marca = parts[0] || ''
+    const modelo = parts.slice(1).join(' ')
+    try {
+      const params = new URLSearchParams({
+        marca,
+        modelo,
+        anio: tradeInYear.trim(),
+      })
+      const res = await fetch(`/api/infoauto/versions?${params.toString()}`)
+      if (res.ok) {
+        const data = await res.json()
+        const match = Array.isArray(data?.versions) && data.versions.length > 0 ? data.versions[0] : null
+        const price = Number(match?.precio || data?.suggestedPrice || 0)
+        if (price > 0) {
+          setTradeInEstimated(Math.round(price * 0.82))
+          return
+        }
+      }
+    } catch {}
+    setTradeInEstimated(null)
   }
 
   const activeChannel = selectedLead ? parseChannel(selectedLead) : null
@@ -534,7 +562,7 @@ export function OmnichannelInbox({ leads, onLeadUpdated }: OmnichannelInboxProps
                 </button>
               </div>
               <p className="text-xs text-slate-200 italic leading-relaxed">
-                "{aiSuggestion}"
+                &ldquo;{aiSuggestion}&rdquo;
               </p>
             </div>
           )}
