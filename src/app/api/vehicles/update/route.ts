@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { updateVehicleInCache } from '@/lib/services/vehicles-service'
-import { assertVehicleOwnership, requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import {
+  assertVehicleOwnership,
+  getErrorMessage,
+  isAdminRole,
+  requireAuthenticatedUser,
+} from '@/lib/services/auth-guard'
 
 const ALLOWED_VEHICLE_FIELDS = new Set([
   'Marca', 'marca', 'Modelo', 'modelo', 'Version', 'version',
@@ -10,6 +15,8 @@ const ALLOWED_VEHICLE_FIELDS = new Set([
   'Tipo_Vehiculo', 'Descripcion', 'descripcion', 'FOTO_PORTADA', 'FOTOS_EXTRA',
   'photoLinks', 'Moneda', 'Patente', 'Color'
 ])
+
+const ADMIN_ONLY_FIELDS = new Set(['Precio_Compra', 'Precio_Info'])
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,10 +35,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // Filtrar únicamente campos permitidos para prevenir inyecciones o alteración de columnas no autorizadas
-    const sanitizedFields: Record<string, any> = {}
-    for (const [key, val] of Object.entries(fields)) {
-      if (ALLOWED_VEHICLE_FIELDS.has(key)) {
+    const isAdmin = isAdminRole(auth.context.role)
+    const sanitizedFields: Record<string, unknown> = {}
+    for (const [key, val] of Object.entries(fields as Record<string, unknown>)) {
+      if (ALLOWED_VEHICLE_FIELDS.has(key) || (isAdmin && ADMIN_ONLY_FIELDS.has(key))) {
         sanitizedFields[key] = val
       }
     }
@@ -69,8 +76,8 @@ export async function POST(req: NextRequest) {
       success: true,
       updated: data?.[0] || sanitizedFields,
     })
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Unhandled error in /api/vehicles/update:', err)
-    return NextResponse.json({ error: err.message || 'Error interno del servidor' }, { status: 500 })
+    return NextResponse.json({ error: getErrorMessage(err, 'Error interno del servidor') }, { status: 500 })
   }
 }

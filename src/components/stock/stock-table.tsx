@@ -37,6 +37,17 @@ function isTempPatent(p?: string | null): boolean {
   )
 }
 
+function getDsiInfo(createdAt?: string, estado?: string, nowMs?: number): { days: number; level: 'warn' | 'critical' } | null {
+  if (!createdAt || !nowMs) return null
+  if (estado && estado.trim().toUpperCase() === 'VENDIDO') return null
+  const createdMs = new Date(createdAt).getTime()
+  if (isNaN(createdMs) || createdMs > nowMs) return null
+  const days = Math.floor((nowMs - createdMs) / (1000 * 60 * 60 * 24))
+  if (days >= 45) return { days, level: 'critical' }
+  if (days >= 30) return { days, level: 'warn' }
+  return null
+}
+
 interface Props {
   vehicles: Vehicle[]
   initialIsAdmin?: boolean
@@ -53,6 +64,7 @@ export function StockTable({
   const { showInfoPrice } = useInfoPrice()
   const router = useRouter()
   const supabase = createClient()
+  const [nowMs] = useState<number>(() => Date.now())
 
   // Control de rol Administrador vs Vendedor
   const [isAdmin, setIsAdmin] = useState(initialIsAdmin)
@@ -584,6 +596,7 @@ export function StockTable({
                             vehicle={v}
                             loadingId={loadingId}
                             isAdmin={isAdmin}
+                            dsi={getDsiInfo(v.createdAt, v.Estado, nowMs)}
                             isCarHidden={isCarHidden || isBrandHidden}
                             isSpecificallyHidden={isCarHidden}
                             onToggleVisibility={() => toggleHideVehicle(v.ID)}
@@ -626,6 +639,7 @@ export function StockTable({
                             const isOkm = (v.Tipo_Vehiculo || '').toLowerCase() === '0km'
                             const isCarHidden = hiddenVehicles.includes(String(v.ID))
                             const isRowHidden = isCarHidden || isBrandHidden
+                            const dsi = getDsiInfo(v.createdAt, v.Estado, nowMs)
 
                             return (
                               <tr key={v.ID} className={`border-b border-[#1F2337]/60 transition-colors ${
@@ -693,9 +707,22 @@ export function StockTable({
 
                                 {/* Columna Estado */}
                                 <td className="px-5 py-3.5">
-                                  <span className="text-xs font-bold text-[#A0A5BD] bg-[#1A1D28] px-2.5 py-1 rounded-md border border-[#2A2F45]">
-                                    {v.Estado || 'DISPONIBLE'}
-                                  </span>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-xs font-bold text-[#A0A5BD] bg-[#1A1D28] px-2.5 py-1 rounded-md border border-[#2A2F45]">
+                                      {v.Estado || 'DISPONIBLE'}
+                                    </span>
+                                    {dsi && (
+                                      <span
+                                        title={`Vehículo hace ${dsi.days} días en stock`}
+                                        className={`text-[10px] font-black px-2 py-0.5 rounded-md border ${
+                                          dsi.level === 'critical'
+                                            ? 'bg-red-950/60 text-red-400 border-red-700/50'
+                                            : 'bg-amber-950/60 text-amber-400 border-amber-700/50'
+                                        }`}>
+                                        {dsi.days}d
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
 
                                 {/* Columna Acciones */}
@@ -781,6 +808,7 @@ function VehicleInteractiveCard({
   vehicle: v,
   loadingId,
   isAdmin,
+  dsi,
   isCarHidden,
   isSpecificallyHidden,
   onToggleVisibility,
@@ -794,6 +822,7 @@ function VehicleInteractiveCard({
   vehicle: Vehicle
   loadingId: string | null
   isAdmin?: boolean
+  dsi?: { days: number; level: 'warn' | 'critical' } | null
   isCarHidden?: boolean
   isSpecificallyHidden?: boolean
   onToggleVisibility?: () => void
@@ -920,6 +949,19 @@ function VehicleInteractiveCard({
               border: '1px solid #FACC1550'
             }}>
             ✨ 0KM
+          </span>
+        )}
+
+        {/* DSI (Días en Stock) Alert Badge */}
+        {dsi && (
+          <span
+            title={`Vehículo hace ${dsi.days} días en stock`}
+            className={`absolute top-2.5 right-2.5 text-[10px] font-black px-2 py-0.5 rounded-full backdrop-blur-md shadow-sm border ${
+              dsi.level === 'critical'
+                ? 'bg-red-950/80 text-red-300 border-red-500/50'
+                : 'bg-amber-950/80 text-amber-300 border-amber-500/50'
+            }`}>
+            {dsi.days}d en stock
           </span>
         )}
       </div>

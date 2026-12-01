@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Vehicle } from '@/lib/supabase/types'
-import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Save, Loader2, Image as ImageIcon, Sparkles, Check, Upload, Trash2, Star } from 'lucide-react'
 import Link from 'next/link'
@@ -103,7 +102,6 @@ export function VehicleForm({ initialData = {}, isEditing = false }: Props) {
   const [photoError, setPhotoError] = useState<string | null>(null)
 
   const router = useRouter()
-  const supabase = createClient()
 
   // Sincronizar fotos iniciales si cambia initialData
   useEffect(() => {
@@ -226,52 +224,57 @@ export function VehicleForm({ initialData = {}, isEditing = false }: Props) {
       const cleanPatente = formData.Patente?.trim() || ''
 
       if (isEditing && initialData.ID) {
-        const updatePayload = {
+        const updatePayload: Record<string, unknown> = {
           ...formData,
           Patente: cleanPatente,
         }
-        delete (updatePayload as any).agency_id
+        delete updatePayload.agency_id
+        delete updatePayload.ID
+        delete updatePayload.createdAt
+        delete updatePayload.is_okm_table
+        if (!isAdmin) {
+          delete updatePayload.Precio_Compra
+          delete updatePayload.Precio_Info
+        }
 
-        const { error: err } = await supabase
-          .from('DB_STOCK')
-          .update(updatePayload)
-          .eq('ID', initialData.ID)
-
-        if (err) throw err
+        const res = await fetch('/api/vehicles/update', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: initialData.ID,
+            isOkm: initialData.is_okm_table,
+            fields: updatePayload,
+          }),
+        })
+        const data = await res.json()
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Error al actualizar el vehículo')
+        }
       } else {
-        const newId = crypto.randomUUID()
-        const newVehicle = {
+        const createPayload: Record<string, unknown> = {
           ...formData,
-          ID: newId,
           Patente: cleanPatente,
-          createdAt: new Date().toISOString(),
         }
-        delete (newVehicle as any).agency_id
+        if (!isAdmin) {
+          delete createPayload.Precio_Compra
+          delete createPayload.Precio_Info
+        }
 
-        const { error: err } = await supabase
-          .from('DB_STOCK')
-          .insert(newVehicle)
-
-        if (err) throw err
-
-        // Asociar este vehículo a la agencia del usuario creador
-        try {
-          await fetch('/api/vehicles/register-agency', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ vehicleId: newId })
-          })
-        } catch (e) {}
+        const res = await fetch('/api/vehicles/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ vehicle: createPayload }),
+        })
+        const data = await res.json()
+        if (!res.ok || data.error || !data.success) {
+          throw new Error(data.error || 'Error al crear el vehículo')
+        }
       }
-
-      try {
-        await fetch('/api/vehicles/cache/invalidate', { method: 'POST' })
-      } catch (e) {}
 
       router.push('/stock')
       router.refresh()
-    } catch (err: any) {
-      setError(err.message ?? 'Error al guardar el vehículo')
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al guardar el vehículo')
       setLoading(false)
     }
   }
