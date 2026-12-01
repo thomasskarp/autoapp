@@ -1,28 +1,27 @@
 import { NextResponse } from 'next/server'
 import { sendTelegramNotification } from '@/lib/services/telegram-notifier'
-import { createAdminClient } from '@/lib/supabase/server'
+import { getErrorMessage, requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import { resolveInstagramCredentials } from '@/lib/services/integrations'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
-    const { imageUrl, videoUrl, vehicleTitle = 'Vehículo', vehicleId } = body
+    const { imageUrl, videoUrl, vehicleTitle = 'Vehículo' } = body
 
     if (!imageUrl && !videoUrl) {
       return NextResponse.json({ success: false, error: 'imageUrl o videoUrl es requerido' }, { status: 400 })
     }
 
-    let igUserId = process.env.INSTAGRAM_ACCOUNT_ID?.trim() || '17841474277477470'
-    let accessToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim()
-
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId, getValidInstagramToken } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-      const tokenRes = await getValidInstagramToken(supabase, agencyId)
-      if (tokenRes.accessToken) accessToken = tokenRes.accessToken
-      if (tokenRes.igUserId) igUserId = tokenRes.igUserId
-    } catch (e) {}
+    const { igUserId, accessToken, username } = await resolveInstagramCredentials(
+      auth.userClient,
+      auth.context.agencyId,
+      auth.context.isOkmAccount
+    )
 
     if (!igUserId || !accessToken) {
       return NextResponse.json({ success: false, error: 'Credenciales de Instagram no configuradas' }, { status: 400 })
@@ -106,38 +105,39 @@ export async function POST(req: Request) {
     }
 
     const storyId = pubData.id
+    const igHandle = username !== 'Instagram' ? `@${username}` : 'Instagram'
+    const profileUrl = username !== 'Instagram' ? `https://www.instagram.com/${username}/` : 'https://www.instagram.com/'
 
     // 4. Notificar a Telegram
     try {
       await sendTelegramNotification({
         title: '📱 ¡Nueva Historia Publicada en Instagram!',
         source: 'instagram',
-        userName: '@okmmotors',
+        userName: igHandle,
         vehicleInfo: vehicleTitle,
         messageText: 'Historia activa durante 24hs en el perfil oficial.',
-        permalink: 'https://www.instagram.com/okmmotors/'
+        permalink: profileUrl
       })
-    } catch (e) {}
+    } catch {}
 
     // 5. Registrar en Supabase DB_INTERACCIONES
     try {
-      const supabaseAdmin = createAdminClient()
-      await supabaseAdmin.from('DB_INTERACCIONES').insert({
+      await auth.adminClient.from('DB_INTERACCIONES').insert({
         ID: crypto.randomUUID(),
         Tipo_Interaccion: 'Instagram - HISTORIA PUBLICADA',
-        Detalle_Conversacion: `Historia de ${vehicleTitle} publicada en @okmmotors. ID: ${storyId}`,
-        Vendedor: 'AutoApp Oficial',
+        Detalle_Conversacion: `Historia de ${vehicleTitle} publicada en ${igHandle}. ID: ${storyId}`,
+        Vendedor: auth.context.name || 'AutoApp',
         Fecha: new Date().toISOString(),
         created_at: new Date().toISOString()
       })
-    } catch (e) {}
+    } catch {}
 
     return NextResponse.json({
       success: true,
       storyId,
       containerId
     })
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 })
+  } catch (err: unknown) {
+    return NextResponse.json({ success: false, error: getErrorMessage(err) }, { status: 500 })
   }
 }

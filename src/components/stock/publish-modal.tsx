@@ -1331,11 +1331,11 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
       } else if (targetPlatform === 'FB_REEL') {
         setShowReelStudio(true)
       } else if (targetPlatform === 'IG') {
-        setStatusMsg('Publicando carrusel en Instagram (@okmmotors)...')
+        setStatusMsg('Publicando carrusel en Instagram...')
         try {
           const res = await publishToInstagramGraphAPI(targetV, (msg) => setStatusMsg(msg), { customCopy: compiledFinalText })
           setCompletedPlatform('IG')
-          alert(`¡Publicado exitosamente en Instagram (@okmmotors)!\nURL: ${res.url}`)
+          alert(`¡Publicado exitosamente en Instagram!\nURL: ${res.url}`)
         } catch (err: any) {
           console.warn('Fallo Graph API direct, usando extensión:', err)
           await publishToInstagramFeed(targetV, (msg) => setStatusMsg(msg), { customCaption: compiledFinalText })
@@ -1369,12 +1369,12 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
             }
           }
 
-          setStatusMsg('Publicando Historia en Instagram Oficial (@okmmotors)...')
+          setStatusMsg('Publicando Historia en Instagram Oficial...')
           await publishToInstagramStory(targetV, (msg) => setStatusMsg(msg), {
             imageUrl: storyImageUrl
           })
           setCompletedPlatform('IG_STORY')
-          alert('¡Historia publicada con éxito en Instagram Oficial (@okmmotors)!')
+          alert('¡Historia publicada con éxito en Instagram Oficial!')
         }
       } else if (targetPlatform === 'TIKTOK') {
         if (contentType === 'reel_video') {

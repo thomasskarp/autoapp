@@ -1,37 +1,27 @@
 import { NextResponse } from 'next/server'
 import { sendTelegramNotification } from '@/lib/services/telegram-notifier'
-import { createAdminClient } from '@/lib/supabase/server'
+import { getErrorMessage, requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import { resolveFacebookCredentials } from '@/lib/services/integrations'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
-    const { videoUrl, description, caption, vehicleTitle = 'Vehículo', vehicleId } = body || {}
+    const { videoUrl, description, caption, vehicleTitle = 'Vehículo' } = body || {}
 
     if (!videoUrl) {
       return NextResponse.json({ success: false, error: 'videoUrl es requerido' }, { status: 400 })
     }
 
-    let pageId = ''
-    let pageToken = ''
-    let pageName = ''
-
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId, getValidFacebookPageToken } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-      const tokenRes = await getValidFacebookPageToken(supabase, agencyId)
-
-      pageId = tokenRes.pageId || ''
-      pageToken = tokenRes.pageToken || ''
-      pageName = tokenRes.pageName || ''
-    } catch (e) {
-      console.warn('[Facebook Reels] Fallback a variables de entorno:', e)
-    }
-
-    if (!pageId) pageId = process.env.FACEBOOK_PAGE_ID || ''
-    if (!pageToken) pageToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN || ''
-    if (!pageName) pageName = process.env.FACEBOOK_PAGE_NAME || 'Fan Page Oficial'
+    const { pageId, pageToken, pageName } = await resolveFacebookCredentials(
+      auth.userClient,
+      auth.context.agencyId,
+      auth.context.isOkmAccount
+    )
 
     if (!pageId || !pageToken) {
       return NextResponse.json({ success: false, error: 'Credenciales de Facebook Fan Page no configuradas' }, { status: 400 })
@@ -87,20 +77,19 @@ export async function POST(req: Request) {
         messageText: postDescription.split('\n')[0] || 'Video Catálogo Publicado',
         permalink
       })
-    } catch (e) {}
+    } catch {}
 
     // Registrar en Supabase DB_INTERACCIONES
     try {
-      const supabaseAdmin = createAdminClient()
-      await supabaseAdmin.from('DB_INTERACCIONES').insert({
+      await auth.adminClient.from('DB_INTERACCIONES').insert({
         ID: crypto.randomUUID(),
         Tipo_Interaccion: 'Facebook - REEL PUBLICADO',
         Detalle_Conversacion: `Reel de ${vehicleTitle} publicado en ${pageName}. ID: ${videoId}`,
-        Vendedor: 'AutoApp Oficial',
+        Vendedor: auth.context.name || 'AutoApp',
         Fecha: new Date().toISOString(),
         created_at: new Date().toISOString()
       })
-    } catch (e) {}
+    } catch {}
 
     return NextResponse.json({
       success: true,
@@ -108,8 +97,8 @@ export async function POST(req: Request) {
       permalink,
       pageName
     })
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('[Facebook Reels Exception]:', err)
-    return NextResponse.json({ success: false, error: err.message || 'Error interno' }, { status: 500 })
+    return NextResponse.json({ success: false, error: getErrorMessage(err) }, { status: 500 })
   }
 }

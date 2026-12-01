@@ -383,3 +383,80 @@ export async function getValidTikTokToken(
 
   return { openId: null, accessToken: null, username: null, displayName: null, source: 'none' }
 }
+
+/**
+ * Resuelve credenciales de Facebook Page para una agencia autenticada.
+ * Solo cae a variables de entorno globales cuando `isOkmAccount === true`.
+ */
+export async function resolveFacebookCredentials(
+  supabase: SupabaseClient,
+  agencyId: string,
+  isOkmAccount: boolean
+): Promise<{ pageId: string; pageToken: string; pageName: string }> {
+  const tokenRes = await getValidFacebookPageToken(supabase, agencyId)
+  let pageId = tokenRes.pageId || ''
+  let pageToken = tokenRes.pageToken || ''
+  let pageName = tokenRes.pageName || ''
+
+  if (isOkmAccount) {
+    if (!pageId) pageId = process.env.FACEBOOK_PAGE_ID?.trim() || ''
+    if (!pageToken) pageToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim() || ''
+    if (!pageName) pageName = process.env.FACEBOOK_PAGE_NAME?.trim() || 'Fan Page Oficial'
+  }
+
+  return {
+    pageId,
+    pageToken,
+    pageName: pageName || 'Fan Page Oficial',
+  }
+}
+
+/**
+ * Resuelve credenciales de Instagram Business para una agencia autenticada.
+ * Solo cae a variables de entorno globales cuando `isOkmAccount === true`.
+ */
+export async function resolveInstagramCredentials(
+  supabase: SupabaseClient,
+  agencyId: string,
+  isOkmAccount: boolean
+): Promise<{ igUserId: string; accessToken: string; username: string }> {
+  const tokenRes = await getValidInstagramToken(supabase, agencyId)
+  let igUserId = tokenRes.igUserId || ''
+  let accessToken = tokenRes.accessToken || ''
+  let username = tokenRes.username || ''
+
+  if (isOkmAccount) {
+    if (!igUserId) igUserId = process.env.INSTAGRAM_ACCOUNT_ID?.trim() || ''
+    if (!accessToken) {
+      accessToken =
+        process.env.INSTAGRAM_ACCESS_TOKEN?.trim() ||
+        process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim() ||
+        ''
+    }
+    if (!username) username = process.env.INSTAGRAM_USERNAME?.trim() || ''
+  }
+
+  return {
+    igUserId,
+    accessToken,
+    username: username.replace(/^@/, '') || 'Instagram',
+  }
+}
+
+/**
+ * Resuelve Access Token de MercadoLibre para una agencia autenticada.
+ * Solo cae a variables de entorno globales cuando `isOkmAccount === true`.
+ */
+export async function resolveMercadoLibreToken(
+  supabase: SupabaseClient,
+  agencyId: string,
+  isOkmAccount: boolean
+): Promise<string> {
+  const tokenRes = await getValidMercadoLibreToken(supabase, agencyId)
+  if (tokenRes.accessToken) return tokenRes.accessToken
+  if (isOkmAccount) {
+    return process.env.MERCADOLIBRE_ACCESS_TOKEN?.trim() || ''
+  }
+  return ''
+}
+

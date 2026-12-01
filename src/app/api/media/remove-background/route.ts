@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { removeBackground } from '@imgly/background-removal-node'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 
 // In-memory cache to avoid re-processing identical images (bounded to 100 entries to prevent memory exhaustion)
 const cutoutCache = new Map<string, string>()
@@ -78,6 +79,11 @@ function isHostAllowed(hostname: string): boolean {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { imageUrl, imageBase64 } = body
 

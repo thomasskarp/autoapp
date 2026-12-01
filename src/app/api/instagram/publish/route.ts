@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server'
+import { getErrorMessage, requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import { resolveInstagramCredentials } from '@/lib/services/integrations'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { vehicle, customCopy, customTitle } = body || {}
 
@@ -9,24 +16,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Datos del vehículo incompletos' }, { status: 400 })
     }
 
-    let igUserId = process.env.INSTAGRAM_ACCOUNT_ID?.trim() || '17841474277477470'
-    let accessToken = process.env.INSTAGRAM_ACCESS_TOKEN?.trim() || process.env.FACEBOOK_PAGE_ACCESS_TOKEN?.trim()
-
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId, getValidInstagramToken } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-      const tokenRes = await getValidInstagramToken(supabase, agencyId)
-      if (tokenRes.accessToken) {
-        accessToken = tokenRes.accessToken
-      }
-      if (tokenRes.igUserId) {
-        igUserId = tokenRes.igUserId
-      }
-    } catch (dbErr) {
-      // Fallback a env
-    }
+    const { igUserId, accessToken, username } = await resolveInstagramCredentials(
+      auth.userClient,
+      auth.context.agencyId,
+      auth.context.isOkmAccount
+    )
 
     if (!igUserId || !accessToken) {
       return NextResponse.json({ success: false, error: 'Credenciales de Instagram no configuradas' }, { status: 400 })
@@ -113,7 +107,7 @@ export async function POST(req: Request) {
       try {
         const isCarousel = validPhotos.length > 1
         const containerUrl = `https://graph.facebook.com/v21.0/${igUserId}/media`
-        const containerParams: any = {
+        const containerParams: Record<string, unknown> = {
           image_url: photoUrl,
           access_token: accessToken
         }
@@ -198,15 +192,15 @@ export async function POST(req: Request) {
       const metaRes = await fetch(`https://graph.facebook.com/v21.0/${publishData.id}?fields=permalink&access_token=${accessToken}`)
       const metaData = await metaRes.json()
       if (metaData.permalink) permalink = metaData.permalink
-    } catch (e) {}
+    } catch {}
 
     return NextResponse.json({
       success: true,
       id: publishData.id,
       permalink,
-      message: '¡Publicado exitosamente en @okmmotors de Instagram!'
+      message: `¡Publicado exitosamente en @${username} de Instagram!`
     })
-  } catch (err: any) {
-    return NextResponse.json({ success: false, error: err.message || 'Error interno' }, { status: 500 })
+  } catch (err: unknown) {
+    return NextResponse.json({ success: false, error: getErrorMessage(err, 'Error interno') }, { status: 500 })
   }
 }

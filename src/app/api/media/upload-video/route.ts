@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createAdminClient } from '@/lib/supabase/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
@@ -77,6 +77,11 @@ async function transcodeToMetaMP4(inputBuffer: Buffer): Promise<Buffer> {
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const formData = await req.formData()
     const file = formData.get('file') as File | null
     const rawFolder = (formData.get('folder') as string) || 'reels'
@@ -96,7 +101,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'El archivo excede el tamaño máximo permitido (100MB)' }, { status: 413 })
     }
 
-    const supabase = createAdminClient()
+    const supabase = auth.adminClient
     const rawBuffer = Buffer.from(await file.arrayBuffer())
 
     const isImage = file.type.includes('image') || file.type.includes('png') || file.type.includes('jpeg') || file.type.includes('jpg')

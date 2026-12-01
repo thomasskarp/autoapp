@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import { resolveFacebookCredentials } from '@/lib/services/integrations'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { vehicle, customCopy, customTitle, accessToken, pageId: overridePageId } = body || {}
 
@@ -9,27 +16,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, error: 'Datos del vehículo incompletos' }, { status: 400 })
     }
 
-    // 1. Resolver credenciales de la Fan Page
-    let pageId = overridePageId?.trim() || ''
-    let pageToken = accessToken?.trim() || ''
-    let pageName = ''
-
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId, getValidFacebookPageToken } = await import('@/lib/services/integrations')
-      const supabase = await createClient()
-      const agencyId = await getUserAgencyId(supabase)
-      const tokenRes = await getValidFacebookPageToken(supabase, agencyId)
-
-      if (!pageId) pageId = tokenRes.pageId || ''
-      if (!pageToken) pageToken = tokenRes.pageToken || ''
-      pageName = tokenRes.pageName || ''
-    } catch (dbErr) {
-      console.warn('[Facebook Publish] No se pudo resolver token desde BD, usando env:', dbErr)
-      if (!pageId) pageId = process.env.FACEBOOK_PAGE_ID || ''
-      if (!pageToken) pageToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN || ''
-      pageName = process.env.FACEBOOK_PAGE_NAME || 'Fan Page Oficial'
-    }
+    // 1. Resolver credenciales de la Fan Page para la agencia autenticada
+    const creds = await resolveFacebookCredentials(auth.userClient, auth.context.agencyId, auth.context.isOkmAccount)
+    const pageId = overridePageId?.trim() || creds.pageId
+    const pageToken = accessToken?.trim() || creds.pageToken
+    const pageName = creds.pageName
 
     // 2. Extraer datos estructurados del vehículo
     const marca = vehicle.Marca || vehicle.marca || 'Vehículo'

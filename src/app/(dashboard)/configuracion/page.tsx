@@ -1,12 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Header } from '@/components/layout/header'
 import { createClient } from '@/lib/supabase/client'
 import {
   Users, UserPlus, Key, Mail, Trash2, Eye, EyeOff,
   CheckCircle2, AlertCircle, Loader2, Sparkles, Copy, Check, RefreshCw,
-  Puzzle, ExternalLink, Download, LogOut, ShieldCheck, Link2
+  Puzzle, ExternalLink, LogOut, ShieldCheck, Link2
 } from 'lucide-react'
 import { CRMConnectionsModal } from '@/components/crm/crm-connections-modal'
 
@@ -23,6 +23,8 @@ interface Vendedor {
 export default function ConfiguracionPage() {
   const [currentUserRole, setCurrentUserRole] = useState<'admin' | 'vendedor' | null>(null)
   const [currentUserEmail, setCurrentUserEmail] = useState<string>('')
+  const [agencyName, setAgencyName] = useState<string>('AutoApp')
+  const [oauthBanner, setOauthBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [checkingRole, setCheckingRole] = useState(true)
   const [showConnectionsModal, setShowConnectionsModal] = useState(false)
 
@@ -53,7 +55,7 @@ export default function ConfiguracionPage() {
   const [changePassSuccess, setChangePassSuccess] = useState(false)
 
   // Helper para obtener headers de autenticación
-  const getAuthHeaders = async (includeContentType = true): Promise<Record<string, string>> => {
+  const getAuthHeaders = useCallback(async (includeContentType = true): Promise<Record<string, string>> => {
     const headers: Record<string, string> = includeContentType ? { 'Content-Type': 'application/json' } : {}
     try {
       const supabase = createClient()
@@ -63,9 +65,25 @@ export default function ConfiguracionPage() {
       }
     } catch {}
     return headers
-  }
+  }, [])
 
-  const checkUserRoleAndInit = async () => {
+  const fetchVendedores = useCallback(async () => {
+    try {
+      setLoadingList(true)
+      const headers = await getAuthHeaders(false)
+      const res = await fetch('/api/vendedores', { headers })
+      const data = await res.json()
+      if (data.success && Array.isArray(data.users)) {
+        setVendedores(data.users)
+      }
+    } catch (err) {
+      console.error('Error cargando vendedores:', err)
+    } finally {
+      setLoadingList(false)
+    }
+  }, [getAuthHeaders])
+
+  const checkUserRoleAndInit = useCallback(async () => {
     try {
       setCheckingRole(true)
       const meRes = await fetch('/api/auth/me', { cache: 'no-store' })
@@ -73,10 +91,11 @@ export default function ConfiguracionPage() {
         const meData = await meRes.json()
         if (meData?.user) {
           setCurrentUserEmail(meData.user.email || '')
+          if (meData.user.agencyName) setAgencyName(meData.user.agencyName)
           const role: 'admin' | 'vendedor' = meData.user.isAdmin ? 'admin' : 'vendedor'
           setCurrentUserRole(role)
           if (role === 'admin') {
-            fetchVendedores()
+            void fetchVendedores()
           }
           return
         }
@@ -92,7 +111,7 @@ export default function ConfiguracionPage() {
         const role: 'admin' | 'vendedor' = isAdmin ? 'admin' : 'vendedor'
         setCurrentUserRole(role)
         if (role === 'admin') {
-          fetchVendedores()
+          void fetchVendedores()
         }
       } else {
         setCurrentUserRole('vendedor')
@@ -103,7 +122,7 @@ export default function ConfiguracionPage() {
     } finally {
       setCheckingRole(false)
     }
-  }
+  }, [fetchVendedores])
 
   const handleLogout = async () => {
     try {
@@ -116,24 +135,42 @@ export default function ConfiguracionPage() {
   }
 
   useEffect(() => {
-    checkUserRoleAndInit()
-  }, [])
+    const timer = setTimeout(() => {
+      void checkUserRoleAndInit()
 
-  const fetchVendedores = async () => {
-    try {
-      setLoadingList(true)
-      const headers = await getAuthHeaders(false)
-      const res = await fetch('/api/vendedores', { headers })
-      const data = await res.json()
-      if (data.success && Array.isArray(data.users)) {
-        setVendedores(data.users)
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search)
+        const meliOk = params.get('meli_connected')
+        const meliErr = params.get('meli_error')
+        const fbOk = params.get('facebook_connected')
+        const fbErr = params.get('facebook_error')
+        const ttOk = params.get('tiktok_connected')
+        const ttErr = params.get('tiktok_error') || params.get('tiktok_notice')
+
+        let banner: { type: 'success' | 'error'; text: string } | null = null
+        if (meliOk === 'true') {
+          banner = { type: 'success', text: `MercadoLibre vinculado correctamente (${params.get('meli_user') || 'Cuenta oficial'}).` }
+        } else if (meliErr) {
+          banner = { type: 'error', text: `Error al vincular MercadoLibre: ${meliErr}` }
+        } else if (fbOk === 'true') {
+          banner = { type: 'success', text: `Facebook conectado (${params.get('page_name') || 'Fan Page'})${params.get('ig_username') ? ` + Instagram @${params.get('ig_username')}` : ''}.` }
+        } else if (fbErr) {
+          banner = { type: 'error', text: `Error al vincular Facebook: ${fbErr}` }
+        } else if (ttOk === 'true') {
+          banner = { type: 'success', text: `TikTok vinculado correctamente (@${params.get('username') || 'cuenta'}).` }
+        } else if (ttErr) {
+          banner = { type: 'error', text: `TikTok: ${ttErr}` }
+        }
+
+        if (banner) {
+          setOauthBanner(banner)
+          window.history.replaceState({}, '', window.location.pathname)
+        }
       }
-    } catch (err) {
-      console.error('Error cargando vendedores:', err)
-    } finally {
-      setLoadingList(false)
-    }
-  }
+    }, 0)
+
+    return () => clearTimeout(timer)
+  }, [checkUserRoleAndInit])
 
   // Generador de contraseñas fáciles de recordar y seguras
   const handleGeneratePassword = () => {
@@ -185,8 +222,8 @@ export default function ConfiguracionPage() {
       setSelectedRole('vendedor')
       fetchVendedores()
       setTimeout(() => setFormSuccess(null), 5000)
-    } catch (err: any) {
-      setFormError(err.message || 'Error de conexión al crear usuario.')
+    } catch (err: unknown) {
+      setFormError(err instanceof Error ? err.message : 'Error de conexión al crear usuario.')
     } finally {
       setIsSubmitting(false)
     }
@@ -211,8 +248,8 @@ export default function ConfiguracionPage() {
       } else {
         alert(data.error || 'Error al actualizar rol.')
       }
-    } catch (err: any) {
-      alert('Error de conexión: ' + err.message)
+    } catch (err: unknown) {
+      alert('Error de conexión: ' + (err instanceof Error ? err.message : String(err)))
     } finally {
       setUpdatingRoleId(null)
     }
@@ -236,8 +273,8 @@ export default function ConfiguracionPage() {
       } else {
         alert(data.error || 'Error al eliminar el vendedor.')
       }
-    } catch (err: any) {
-      alert('Error de conexión: ' + err.message)
+    } catch (err: unknown) {
+      alert('Error de conexión: ' + (err instanceof Error ? err.message : String(err)))
     }
   }
 
@@ -271,15 +308,16 @@ export default function ConfiguracionPage() {
       } else {
         setChangePassError(data.error || 'Error al cambiar la contraseña.')
       }
-    } catch (err: any) {
-      setChangePassError(err.message || 'Error de conexión.')
+    } catch (err: unknown) {
+      setChangePassError(err instanceof Error ? err.message : 'Error de conexión.')
     } finally {
       setSavingPassword(false)
     }
   }
 
   const copySellerAccessInstructions = (vendedor: Vendedor) => {
-    const text = `🚗 *ACCESO A AUTOAPP (OKM MOTORS)*\n\nHola ${vendedor.name}, ya tenés habilitado tu usuario en la plataforma:\n\n🔗 *Link de ingreso:* https://autoapp.vercel.app/login\n📧 *Usuario:* ${vendedor.email}\n🔑 *Contraseña:* (La clave que te fue asignada)\n\n⚡ *EXTENSIÓN PARA PUBLICAR EN MARKETPLACE Y WHATSAPP:*\n1. Descargá la extensión acá: https://autoapp.vercel.app/auto-cyborg-360.zip\n2. Descomprimí el archivo ZIP en una carpeta de tu computadora.\n3. En Chrome o Brave abrí chrome://extensions, activá "Modo de desarrollador" y tocá "Cargar descomprimida" eligiendo esa carpeta.\n\n¡Listo! Ya podés consultar el stock y publicar autos en 1 clic.`
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://autoapp.vercel.app'
+    const text = `🚗 *ACCESO A AUTOAPP (${agencyName.toUpperCase()})*\n\nHola ${vendedor.name}, ya tenés habilitado tu usuario en la plataforma:\n\n🔗 *Link de ingreso:* ${origin}/login\n📧 *Usuario:* ${vendedor.email}\n🔑 *Contraseña:* (La clave que te fue asignada)\n\n⚡ *EXTENSIÓN PARA PUBLICAR EN MARKETPLACE Y WHATSAPP:*\n1. Descargá la extensión acá: ${origin}/auto-cyborg-360.zip\n2. Descomprimí el archivo ZIP en una carpeta de tu computadora.\n3. En Chrome o Brave abrí chrome://extensions, activá "Modo de desarrollador" y tocá "Cargar descomprimida" eligiendo esa carpeta.\n\n¡Listo! Ya podés consultar el stock y publicar autos en 1 clic.`
     navigator.clipboard.writeText(text)
     setCopiedId(vendedor.id)
     setTimeout(() => setCopiedId(null), 2500)
@@ -303,6 +341,27 @@ export default function ConfiguracionPage() {
       <Header title="Configuración" />
 
       <div className="p-6 max-w-5xl mx-auto w-full flex flex-col gap-6 animate-in">
+        {oauthBanner && (
+          <div
+            className={`p-4 rounded-xl text-xs font-bold flex items-center justify-between gap-3 border ${
+              oauthBanner.type === 'success'
+                ? 'bg-[#22C55E15] border-[#22C55E35] text-[#22C55E]'
+                : 'bg-[#EF444415] border-[#EF444435] text-[#EF4444]'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              {oauthBanner.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+              <span>{oauthBanner.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOauthBanner(null)}
+              className="text-[11px] opacity-75 hover:opacity-100 cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
 
         {/* Solo ADMIN puede ver y agregar nuevos vendedores o roles */}
         {isAdmin && (

@@ -1,33 +1,22 @@
 import { NextResponse } from 'next/server'
+import { requireAuthenticatedUser } from '@/lib/services/auth-guard'
+import { resolveMercadoLibreToken } from '@/lib/services/integrations'
 
 export async function POST(req: Request) {
   try {
+    const auth = await requireAuthenticatedUser(req)
+    if (!auth.authenticated) {
+      return auth.errorResponse
+    }
+
     const body = await req.json()
     const { meliItem, accessToken } = body || {}
 
-    // Initialize Supabase & resolve agency integration
-    let tokenToUse = (accessToken && typeof accessToken === 'string' && accessToken.trim() !== '') 
-      ? accessToken.trim() 
-      : ''
-
-    let agencyId = ''
-    let supabase: any = null
-    try {
-      const { createClient } = await import('@/lib/supabase/server')
-      const { getUserAgencyId, getValidMercadoLibreToken } = await import('@/lib/services/integrations')
-      supabase = await createClient()
-      agencyId = await getUserAgencyId(supabase)
-
-      if (!tokenToUse) {
-        const tokenRes = await getValidMercadoLibreToken(supabase, agencyId)
-        tokenToUse = tokenRes.accessToken || ''
-      }
-    } catch (dbErr) {
-      console.warn('[API Publish] No se pudo resolver token desde base de datos, usando fallback:', dbErr)
-      if (!tokenToUse) {
-        tokenToUse = process.env.MERCADOLIBRE_ACCESS_TOKEN || ''
-      }
-    }
+    const supabase = auth.userClient
+    const agencyId = auth.context.agencyId
+    let tokenToUse = (accessToken && typeof accessToken === 'string' && accessToken.trim() !== '')
+      ? accessToken.trim()
+      : await resolveMercadoLibreToken(supabase, agencyId, auth.context.isOkmAccount)
 
     if (!meliItem || !meliItem.title || !meliItem.price) {
       return NextResponse.json({ success: false, error: 'Datos de publicación incompletos' }, { status: 400 })
@@ -59,7 +48,7 @@ export async function POST(req: Request) {
           const { getAgencyIntegration, saveAgencyIntegration } = await import('@/lib/services/integrations')
           const integration = supabase && agencyId ? await getAgencyIntegration(supabase, agencyId, 'mercadolibre') : null
 
-          const refreshToken = integration?.refresh_token || process.env.MERCADOLIBRE_REFRESH_TOKEN
+          const refreshToken = integration?.refresh_token || (auth.context.isOkmAccount ? process.env.MERCADOLIBRE_REFRESH_TOKEN : undefined)
           const clientId = process.env.MERCADOLIBRE_CLIENT_ID
           const clientSecret = process.env.MERCADOLIBRE_CLIENT_SECRET
 
