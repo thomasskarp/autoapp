@@ -313,6 +313,7 @@ export function StockTable({
 
     // 2. Actualizar vehículo seleccionado si está abierto en modal
     setSelectedVehicle(prev => (prev && String(prev.ID) === String(id) ? { ...prev, ...fieldsToUpdate } : prev))
+    setPublishingVehicle(prev => (prev && String(prev.ID) === String(id) ? { ...prev, ...fieldsToUpdate } : prev))
 
     // 3. Persistir en la API y en la memoria RAM del servidor
     try {
@@ -380,6 +381,7 @@ export function StockTable({
       <PublishModal
         vehicle={publishingVehicle}
         onClose={() => setPublishingVehicle(null)}
+        onUpdateVehicle={handleUpdateVehicle}
       />
 
       {/* Internal Management & Sales Modal */}

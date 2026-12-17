@@ -44,6 +44,21 @@ function createDefaultBook(vehicleId: string, defaultPhotos: string[]): VehicleP
   }
 }
 
+function mergeDefaultBook(
+  savedDefault: VehiclePhotoBook | undefined,
+  fallbackDefault: VehiclePhotoBook,
+  defaultPhotos: string[]
+): VehiclePhotoBook {
+  const base = savedDefault || fallbackDefault
+  const mergedPhotos = defaultPhotos.length > 0 ? defaultPhotos : (savedDefault?.photos || [])
+  return {
+    ...base,
+    isDefault: true,
+    photos: mergedPhotos,
+    coverPhoto: mergedPhotos[0] || ''
+  }
+}
+
 export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): VehiclePhotoBook[] {
   const defaultBook = createDefaultBook(vehicleId, defaultPhotos)
 
@@ -59,18 +74,13 @@ export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): Veh
         const customBooks = parsed.filter((b: VehiclePhotoBook) => !b.isDefault)
         const savedDefault = parsed.find((b: VehiclePhotoBook) => b.isDefault)
 
-        // Si el usuario eliminó explícitamente el Book Principal, no volver a recrearlo
+        // Si el usuario eliminó explícitamente el book principal, no volver a recrearlo
         if (!savedDefault) {
           return customBooks
         }
 
-        // Asegurar que el default book siempre tenga las fotos actualizadas del vehículo
-        const mergedPhotos = defaultPhotos.length > 0 ? defaultPhotos : (savedDefault.photos || [])
-        const mergedDefault: VehiclePhotoBook = {
-          ...defaultBook,
-          photos: mergedPhotos,
-          coverPhoto: mergedPhotos[0] || ''
-        }
+        // Asegurar que el book de stock mantenga su nombre/id y tenga las fotos actualizadas del vehículo
+        const mergedDefault = mergeDefaultBook(savedDefault, defaultBook, defaultPhotos)
         return [mergedDefault, ...customBooks]
       }
     }
@@ -105,7 +115,7 @@ export async function fetchVehicleBooks(vehicleId: string, defaultPhotos: string
         localDeletedDefault = !parsed.some((b: VehiclePhotoBook) => b.isDefault)
       }
     }
-  } catch (e) {}
+  } catch {}
 
   try {
     const res = await fetch(`/api/vehicles/books?vehicleId=${encodeURIComponent(vehicleId)}`, {
@@ -140,12 +150,7 @@ export async function fetchVehicleBooks(vehicleId: string, defaultPhotos: string
       if (shouldOmitDefault) {
         fullList = finalCustomBooks
       } else {
-        const mergedPhotos = defaultPhotos.length > 0 ? defaultPhotos : (remoteSavedDefault?.photos || [])
-        const mergedDefault: VehiclePhotoBook = {
-          ...defaultBook,
-          photos: mergedPhotos,
-          coverPhoto: mergedPhotos[0] || ''
-        }
+        const mergedDefault = mergeDefaultBook(remoteSavedDefault, defaultBook, defaultPhotos)
         fullList = [mergedDefault, ...finalCustomBooks]
       }
 

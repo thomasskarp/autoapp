@@ -121,6 +121,7 @@ interface Props {
   vehicle: Vehicle | null
   onClose: () => void
   initialPlatform?: string | null
+  onUpdateVehicle?: (id: string, fields: Partial<Vehicle>, isOkm?: boolean) => Promise<void> | void
 }
 
 const PLATFORMS_META: Record<TargetPlatform, { name: string; label: string; color: string; bg: string; border: string; icon: string }> = {
@@ -426,7 +427,7 @@ export function compileWhatsAppStatusText(v: Vehicle | null): string {
   return lines.join('\n')
 }
 
-export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
+export function PublishModal({ vehicle, onClose, initialPlatform, onUpdateVehicle }: Props) {
   const [mounted, setMounted] = useState(false)
   const [targetPlatform, setTargetPlatform] = useState<TargetPlatform>('FB_MARKETPLACE')
 
@@ -460,6 +461,7 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
   const [copiedText, setCopiedText] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const isUserEditingRef = useRef(false)
+  const lastInitKeyRef = useRef<string>('')
 
   // Status & Progress state
   const [loadingPlatform, setLoadingPlatform] = useState<string | null>(null)
@@ -563,6 +565,36 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
     }
   }
 
+  const syncStockPhotos = async (photos: string[]) => {
+    if (!vehicle?.ID) return
+    const cleanPhotos = photos.filter(Boolean)
+    setAllPhotos(cleanPhotos)
+
+    const fieldsToUpdate: Partial<Vehicle> = {
+      FOTO_PORTADA: cleanPhotos[0] || '',
+      FOTOS_EXTRA: cleanPhotos.length > 1 ? JSON.stringify(cleanPhotos.slice(1)) : ''
+    }
+
+    if (onUpdateVehicle) {
+      await onUpdateVehicle(vehicle.ID, fieldsToUpdate, vehicle.is_okm_table)
+      return
+    }
+
+    try {
+      await fetch('/api/vehicles/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: vehicle.ID,
+          isOkm: vehicle.is_okm_table,
+          fields: fieldsToUpdate
+        })
+      })
+    } catch (err) {
+      console.warn('[publish-modal] Error syncing stock photos:', err)
+    }
+  }
+
   const handleSelectBook = (book: VehiclePhotoBook) => {
     setSelectedBookId(book.id)
     setSelectedPhotos(book.photos)
@@ -574,9 +606,26 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
     const targetBook = books.find(b => b.id === bookId)
     const bookLabel = targetBook?.name ? `"${targetBook.name}"` : 'este book de fotos'
     if (!confirm(`¿Seguro que querés eliminar ${bookLabel}?`)) return
-    const updated = books.filter(b => b.id !== bookId)
+
+    const remaining = books.filter(b => b.id !== bookId)
+    const needsNewDefault = Boolean(targetBook?.isDefault) || !remaining.some(b => b.isDefault)
+
+    let updated = remaining
+    if (remaining.length > 0 && needsNewDefault) {
+      // Si se eliminó el book principal/de stock, el siguiente book pasa a ser el nuevo book de stock
+      updated = remaining.map((b, idx) => ({
+        ...b,
+        isDefault: idx === 0
+      }))
+      syncStockPhotos(updated[0].photos)
+    } else if (remaining.length === 0) {
+      // Si no quedó ningún book, limpiar las fotos de stock del vehículo
+      syncStockPhotos([])
+    }
+
     setBooks(updated)
     saveVehicleBooks(vehicle?.ID || '', updated)
+
     if (selectedBookId === bookId) {
       if (updated.length > 0) {
         setSelectedBookId(updated[0].id)
@@ -592,12 +641,14 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
 
   const handleCreateNewBook = (newBookData: { name: string; photos: string[] }) => {
     if (!vehicle) return
+    const shouldBeDefault = books.length === 0 || !books.some(b => b.isDefault)
     const newBook: VehiclePhotoBook = {
       id: `book-${Date.now()}`,
       vehicleId: vehicle.ID,
       name: newBookData.name,
       photos: newBookData.photos,
       coverPhoto: newBookData.photos[0] || '',
+      isDefault: shouldBeDefault,
       createdAt: new Date().toISOString()
     }
     const updated = [...books, newBook]
@@ -606,6 +657,9 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
     setSelectedBookId(newBook.id)
     setSelectedPhotos(newBook.photos)
     setCurrentPhotoIndex(0)
+    if (shouldBeDefault) {
+      syncStockPhotos(newBook.photos)
+    }
   }
 
   const handleAddPhotosToActiveBook = async (files: FileList | File[]) => {
@@ -628,10 +682,17 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
       if (uploadedUrls.length > 0) {
         if (currentBook) {
           const updatedPhotos = [...currentBook.photos, ...uploadedUrls]
-          const updatedBooks = books.map(b => b.id === currentBook.id ? { ...b, photos: updatedPhotos } : b)
+          const updatedBooks = books.map(b =>
+            b.id === currentBook.id
+              ? { ...b, photos: updatedPhotos, coverPhoto: updatedPhotos[0] || b.coverPhoto }
+              : b
+          )
           setBooks(updatedBooks)
           saveVehicleBooks(vehicle.ID, updatedBooks)
           setSelectedPhotos(updatedPhotos)
+          if (currentBook.isDefault) {
+            syncStockPhotos(updatedPhotos)
+          }
         } else {
           handleCreateNewBook({ name: 'Book 1', photos: uploadedUrls })
         }
@@ -835,6 +896,17 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
 
   // Sync target platform, photos and compiled template when opened or vehicle changes
   useEffect(() => {
+    if (!vehicle) {
+      lastInitKeyRef.current = ''
+      return
+    }
+
+    const initKey = `${vehicle.ID}|${initialPlatform || ''}`
+    if (lastInitKeyRef.current === initKey) {
+      return
+    }
+    lastInitKeyRef.current = initKey
+
     if (vehicle) {
       let p: TargetPlatform = 'FB_MARKETPLACE'
       let initialType: ContentType = 'fotos'
@@ -869,16 +941,27 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
       // Sincronizar books desde la nube (Supabase)
       fetchVehicleBooks(vehicle.ID, photos).then((remoteBooks) => {
         if (Array.isArray(remoteBooks)) {
-          setBooks(remoteBooks)
+          let normalizedBooks = remoteBooks
+          // Si ya existían books pero ninguno quedó marcado como book de stock, promover el primero y sincronizar Stock
+          if (remoteBooks.length > 0 && !remoteBooks.some(b => b.isDefault)) {
+            normalizedBooks = remoteBooks.map((b, idx) => ({
+              ...b,
+              isDefault: idx === 0
+            }))
+            saveVehicleBooks(vehicle.ID, normalizedBooks)
+            syncStockPhotos(normalizedBooks[0].photos)
+          }
+
+          setBooks(normalizedBooks)
           setSelectedBookId(prevId => {
-            const found = remoteBooks.find(b => b.id === prevId)
+            const found = normalizedBooks.find(b => b.id === prevId)
             if (found) {
               if (initialType !== 'publicidad') {
                 setSelectedPhotos(found.photos)
               }
               return found.id
             }
-            const firstBook = remoteBooks[0]
+            const firstBook = normalizedBooks[0]
             if (initialType !== 'publicidad') {
               setSelectedPhotos(firstBook ? firstBook.photos : [])
             }
