@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
         const parsed = JSON.parse(dbData.Observaciones) as VehiclePhotoBook[]
         if (Array.isArray(parsed)) {
           return NextResponse.json(
-            { success: true, books: parsed },
+            { success: true, books: parsed, initialized: true },
             { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
           )
         }
@@ -65,7 +65,7 @@ export async function GET(req: NextRequest) {
         const parsed = JSON.parse(text) as VehiclePhotoBook[]
         if (Array.isArray(parsed)) {
           return NextResponse.json(
-            { success: true, books: parsed },
+            { success: true, books: parsed, initialized: true },
             { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
           )
         }
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { success: true, books: [] },
+      { success: true, books: [], initialized: false },
       { headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' } }
     )
   } catch (err: any) {

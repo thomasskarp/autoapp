@@ -481,7 +481,7 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
   const [showBookUploadModal, setShowBookUploadModal] = useState<boolean>(false)
 
   const currentBook = books.find(b => b.id === selectedBookId) || books[0] || null
-  const currentBookPhotos = currentBook?.photos || allPhotos || []
+  const currentBookPhotos = currentBook ? currentBook.photos : []
   const currentPhoto = currentBookPhotos[currentPhotoIndex] || currentBookPhotos[0] || ''
   const [publicidades, setPublicidades] = useState<AdPublicidadTemplate[]>(DEFAULT_PUBLICIDADES)
   const [selectedPublicidadId, setSelectedPublicidadId] = useState<string>('')
@@ -539,18 +539,18 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
     if (type === 'fotos') {
       if (currentBook) {
         setSelectedPhotos(currentBook.photos)
-      } else if (allPhotos.length > 0) {
-        setSelectedPhotos([...allPhotos])
+      } else {
+        setSelectedPhotos([])
       }
     } else if (type === 'publicidad') {
-      const initialPortada = allPhotos[0] || ''
+      const initialPortada = currentBook?.photos?.[0] || allPhotos[0] || ''
       setSelectedPhotos(initialPortada ? [initialPortada] : [])
     } else {
       // En Reel / Video: sincronizamos fotos del book activo
       if (currentBook) {
         setSelectedPhotos(currentBook.photos)
-      } else if (selectedPhotos.length === 0 && allPhotos.length > 0) {
-        setSelectedPhotos([...allPhotos])
+      } else {
+        setSelectedPhotos([])
       }
     }
 
@@ -571,14 +571,22 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
 
   const handleDeleteBook = (bookId: string, e: React.MouseEvent) => {
     e.stopPropagation()
-    if (!confirm('¿Seguro que querés eliminar este book de fotos?')) return
+    const targetBook = books.find(b => b.id === bookId)
+    const bookLabel = targetBook?.name ? `"${targetBook.name}"` : 'este book de fotos'
+    if (!confirm(`¿Seguro que querés eliminar ${bookLabel}?`)) return
     const updated = books.filter(b => b.id !== bookId)
     setBooks(updated)
     saveVehicleBooks(vehicle?.ID || '', updated)
-    if (selectedBookId === bookId && updated.length > 0) {
-      setSelectedBookId(updated[0].id)
-      setSelectedPhotos(updated[0].photos)
-      setCurrentPhotoIndex(0)
+    if (selectedBookId === bookId) {
+      if (updated.length > 0) {
+        setSelectedBookId(updated[0].id)
+        setSelectedPhotos(updated[0].photos)
+        setCurrentPhotoIndex(0)
+      } else {
+        setSelectedBookId('')
+        setSelectedPhotos([])
+        setCurrentPhotoIndex(0)
+      }
     }
   }
 
@@ -601,7 +609,7 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
   }
 
   const handleAddPhotosToActiveBook = async (files: FileList | File[]) => {
-    if (!vehicle || !currentBook) return
+    if (!vehicle) return
     try {
       const list = Array.from(files)
       const uploadedUrls: string[] = []
@@ -618,11 +626,15 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
       }
 
       if (uploadedUrls.length > 0) {
-        const updatedPhotos = [...currentBook.photos, ...uploadedUrls]
-        const updatedBooks = books.map(b => b.id === currentBook.id ? { ...b, photos: updatedPhotos } : b)
-        setBooks(updatedBooks)
-        saveVehicleBooks(vehicle.ID, updatedBooks)
-        setSelectedPhotos(updatedPhotos)
+        if (currentBook) {
+          const updatedPhotos = [...currentBook.photos, ...uploadedUrls]
+          const updatedBooks = books.map(b => b.id === currentBook.id ? { ...b, photos: updatedPhotos } : b)
+          setBooks(updatedBooks)
+          saveVehicleBooks(vehicle.ID, updatedBooks)
+          setSelectedPhotos(updatedPhotos)
+        } else {
+          handleCreateNewBook({ name: 'Book 1', photos: uploadedUrls })
+        }
       }
     } catch (e) {
       console.error('Error adding photos to active book:', e)
@@ -856,7 +868,7 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
 
       // Sincronizar books desde la nube (Supabase)
       fetchVehicleBooks(vehicle.ID, photos).then((remoteBooks) => {
-        if (remoteBooks && remoteBooks.length > 0) {
+        if (Array.isArray(remoteBooks)) {
           setBooks(remoteBooks)
           setSelectedBookId(prevId => {
             const found = remoteBooks.find(b => b.id === prevId)
@@ -866,7 +878,11 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
               }
               return found.id
             }
-            return remoteBooks[0]?.id || ''
+            const firstBook = remoteBooks[0]
+            if (initialType !== 'publicidad') {
+              setSelectedPhotos(firstBook ? firstBook.photos : [])
+            }
+            return firstBook?.id || ''
           })
         }
       }).catch(err => {
@@ -1542,15 +1558,14 @@ export function PublishModal({ vehicle, onClose, initialPlatform }: Props) {
                             {isSelected ? <Check size={13} strokeWidth={3} /> : null}
                           </div>
 
-                          {!book.isDefault && (
-                            <button
-                              type="button"
-                              onClick={(e) => handleDeleteBook(book.id, e)}
-                              title="Eliminar este book"
-                              className="p-1 rounded bg-black/70 hover:bg-[#EF4444] text-white transition-colors opacity-0 group-hover:opacity-100">
-                              <Trash2 size={11} />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteBook(book.id, e)}
+                            title={`Eliminar ${book.name}`}
+                            aria-label={`Eliminar ${book.name}`}
+                            className="p-1 rounded bg-black/70 hover:bg-[#EF4444] text-white transition-colors opacity-85 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer">
+                            <Trash2 size={11} />
+                          </button>
                         </div>
 
                         <div className="relative z-10 bg-black/80 -mx-2.5 -mb-2.5 px-3 py-1.5 backdrop-blur-sm border-t border-white/10 flex items-center justify-between">

@@ -211,9 +211,9 @@ export function PhotoBookPreview({
           <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
             <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-black/70 text-white border border-white/20 backdrop-blur-sm shadow-md flex items-center gap-1">
               <ImageIcon size={10} />
-              <span>{currentPhotoIndex + 1} / {photos.length}</span>
+              <span>{photos.length > 0 ? `${currentPhotoIndex + 1} / ${photos.length}` : '0 fotos'}</span>
             </span>
-            {isPortada && (
+            {isPortada && photos.length > 0 && (
               <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-[#FACC15] text-black shadow-md flex items-center gap-1 border border-[#FACC15]">
                 <Star size={9} fill="currentColor" /> PORTADA
               </span>

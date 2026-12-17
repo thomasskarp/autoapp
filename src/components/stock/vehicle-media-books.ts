@@ -32,8 +32,8 @@ export interface VehicleVideoItem {
 
 // ─── PHOTO BOOKS STORAGE & HELPERS ─────────────────────────────────────────────
 
-export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): VehiclePhotoBook[] {
-  const defaultBook: VehiclePhotoBook = {
+function createDefaultBook(vehicleId: string, defaultPhotos: string[]): VehiclePhotoBook {
+  return {
     id: `book-default-${vehicleId || 'default'}`,
     vehicleId,
     name: 'Book Principal',
@@ -42,6 +42,10 @@ export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): Veh
     isDefault: true,
     createdAt: new Date().toISOString()
   }
+}
+
+export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): VehiclePhotoBook[] {
+  const defaultBook = createDefaultBook(vehicleId, defaultPhotos)
 
   if (typeof window === 'undefined' || !vehicleId) {
     return [defaultBook]
@@ -49,15 +53,23 @@ export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): Veh
 
   try {
     const raw = localStorage.getItem(`autoapp_vehicle_books_${vehicleId}`)
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Asegurar que el default book siempre tenga las fotos actualizadas del vehículo
+      if (Array.isArray(parsed)) {
         const customBooks = parsed.filter((b: VehiclePhotoBook) => !b.isDefault)
         const savedDefault = parsed.find((b: VehiclePhotoBook) => b.isDefault)
-        const mergedDefault = {
+
+        // Si el usuario eliminó explícitamente el Book Principal, no volver a recrearlo
+        if (!savedDefault) {
+          return customBooks
+        }
+
+        // Asegurar que el default book siempre tenga las fotos actualizadas del vehículo
+        const mergedPhotos = defaultPhotos.length > 0 ? defaultPhotos : (savedDefault.photos || [])
+        const mergedDefault: VehiclePhotoBook = {
           ...defaultBook,
-          photos: defaultPhotos.length > 0 ? defaultPhotos : (savedDefault?.photos || [])
+          photos: mergedPhotos,
+          coverPhoto: mergedPhotos[0] || ''
         }
         return [mergedDefault, ...customBooks]
       }
@@ -75,28 +87,22 @@ export function getVehicleBooks(vehicleId: string, defaultPhotos: string[]): Veh
  * los fusiona y los sube a la base de datos automáticamente.
  */
 export async function fetchVehicleBooks(vehicleId: string, defaultPhotos: string[]): Promise<VehiclePhotoBook[]> {
-  const defaultBook: VehiclePhotoBook = {
-    id: `book-default-${vehicleId || 'default'}`,
-    vehicleId,
-    name: 'Book Principal',
-    photos: defaultPhotos,
-    coverPhoto: defaultPhotos[0] || '',
-    isDefault: true,
-    createdAt: new Date().toISOString()
-  }
+  const defaultBook = createDefaultBook(vehicleId, defaultPhotos)
 
   if (typeof window === 'undefined' || !vehicleId) {
     return [defaultBook]
   }
 
-  // 1. Obtener libros locales existentes para detectar si hay alguno sin sincronizar
+  // 1. Obtener libros locales existentes para detectar cambios pendientes o eliminación del Book Principal
   let localCustomBooks: VehiclePhotoBook[] = []
+  let localDeletedDefault = false
   try {
     const rawLocal = localStorage.getItem(`autoapp_vehicle_books_${vehicleId}`)
-    if (rawLocal) {
+    if (rawLocal !== null) {
       const parsed = JSON.parse(rawLocal)
       if (Array.isArray(parsed)) {
         localCustomBooks = parsed.filter((b: VehiclePhotoBook) => !b.isDefault)
+        localDeletedDefault = !parsed.some((b: VehiclePhotoBook) => b.isDefault)
       }
     }
   } catch (e) {}
@@ -108,9 +114,12 @@ export async function fetchVehicleBooks(vehicleId: string, defaultPhotos: string
     const data = await res.json()
 
     if (data.success && Array.isArray(data.books)) {
+      const remoteHasRecord = data.initialized === true || data.books.length > 0
+      const remoteSavedDefault = data.books.find((b: VehiclePhotoBook) => b.isDefault)
       const remoteCustomBooks: VehiclePhotoBook[] = data.books.filter((b: VehiclePhotoBook) => !b.isDefault)
+      const remoteDeletedDefault = remoteHasRecord && !remoteSavedDefault
 
-      let finalCustomBooks = [...remoteCustomBooks]
+      const finalCustomBooks = [...remoteCustomBooks]
       let needsSyncToServer = false
 
       // Fusionar libros locales no presentes en el servidor (ej: creados offline o en celular previo al sync)
@@ -122,16 +131,28 @@ export async function fetchVehicleBooks(vehicleId: string, defaultPhotos: string
         }
       }
 
-      const mergedDefault = {
-        ...defaultBook,
-        photos: defaultPhotos.length > 0 ? defaultPhotos : (data.books.find((b: any) => b.isDefault)?.photos || [])
+      const shouldOmitDefault = remoteDeletedDefault || (!remoteHasRecord && localDeletedDefault)
+      if (!remoteHasRecord && localDeletedDefault) {
+        needsSyncToServer = true
       }
-      const fullList = [mergedDefault, ...finalCustomBooks]
+
+      let fullList: VehiclePhotoBook[]
+      if (shouldOmitDefault) {
+        fullList = finalCustomBooks
+      } else {
+        const mergedPhotos = defaultPhotos.length > 0 ? defaultPhotos : (remoteSavedDefault?.photos || [])
+        const mergedDefault: VehiclePhotoBook = {
+          ...defaultBook,
+          photos: mergedPhotos,
+          coverPhoto: mergedPhotos[0] || ''
+        }
+        fullList = [mergedDefault, ...finalCustomBooks]
+      }
 
       // Guardar en localStorage para acceso inmediato posterior
       localStorage.setItem(`autoapp_vehicle_books_${vehicleId}`, JSON.stringify(fullList))
 
-      // Si había libros locales pendientes, subirlos a la nube
+      // Si había libros locales o eliminación pendiente, subirlos a la nube
       if (needsSyncToServer) {
         saveVehicleBooks(vehicleId, fullList).catch(() => {})
       }
