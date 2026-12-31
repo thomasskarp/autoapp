@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 type PermissionMode = 'read' | 'readwrite'
 type PermissionStateLike = 'granted' | 'denied' | 'prompt'
-export type ScreenshotWatchMode = 'directory' | 'clipboard' | null
+export type ScreenshotWatchMode = 'directory' | 'manual_fallback' | null
 
 interface FileHandleLike {
   kind: 'file'
@@ -56,10 +56,6 @@ const getServerFalse = () => false
 function isValidImageName(name: string): boolean {
   if (!name || name.startsWith('.') || name.startsWith('~')) return false
   return IMAGE_EXT_RE.test(name)
-}
-
-function getFileKey(name: string, file: File): string {
-  return `${name}::${file.lastModified}::${file.size}`
 }
 
 async function getBlobSignature(blob: Blob): Promise<string> {
@@ -177,13 +173,13 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
 
   const savedHandleRef = useRef<DirHandleLike | null>(null)
   const activeHandleRef = useRef<DirHandleLike | null>(null)
-  const seenKeysRef = useRef<Set<string>>(new Set())
-  const seenClipboardSigsRef = useRef<Set<string>>(new Set())
+  // Track seen filenames (not mtime) so OneDrive cloud sync updates never duplicate screenshots
+  const seenNamesRef = useRef<Set<string>>(new Set())
+  const seenSignaturesRef = useRef<Set<string>>(new Set())
   const decodeRetriesRef = useRef<Map<string, number>>(new Map())
   const isWatchingRef = useRef(false)
   const isScanningRef = useRef(false)
   const pendingRescanRef = useRef(false)
-  const clipboardAllowedRef = useRef(false)
   const sessionStartedAtRef = useRef<number>(0)
   const intervalRef = useRef<number | null>(null)
   const cleanupListenersRef = useRef<(() => void) | null>(null)
@@ -235,41 +231,39 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
     try {
       do {
         pendingRescanRef.current = false
-        const candidates: Array<{ key: string; file: File }> = []
+        const candidates: File[] = []
 
         for await (const entry of handle.values()) {
           if (!isWatchingRef.current) break
           if (entry.kind !== 'file' || !isValidImageName(entry.name)) continue
+          if (seenNamesRef.current.has(entry.name)) continue
 
           const file = await (entry as FileHandleLike).getFile()
-          const key = getFileKey(entry.name, file)
-          if (seenKeysRef.current.has(key)) continue
-
-          // Wait if Windows is still flushing the screenshot to disk
+          // Wait if Windows / OneDrive is still flushing the screenshot to disk
           if (file.size === 0) continue
 
           const decodable = await isImageDecodable(file)
           if (!decodable) {
-            const attempts = (decodeRetriesRef.current.get(key) || 0) + 1
+            const attempts = (decodeRetriesRef.current.get(entry.name) || 0) + 1
             if (attempts >= MAX_DECODE_RETRIES) {
-              seenKeysRef.current.add(key)
-              decodeRetriesRef.current.delete(key)
+              seenNamesRef.current.add(entry.name)
+              decodeRetriesRef.current.delete(entry.name)
             } else {
-              decodeRetriesRef.current.set(key, attempts)
+              decodeRetriesRef.current.set(entry.name, attempts)
             }
             continue
           }
 
-          decodeRetriesRef.current.delete(key)
-          seenKeysRef.current.add(key)
-          candidates.push({ key, file })
+          decodeRetriesRef.current.delete(entry.name)
+          seenNamesRef.current.add(entry.name)
+          candidates.push(file)
         }
 
         if (candidates.length > 0 && isWatchingRef.current) {
           candidates.sort((a, b) => (
-            a.file.lastModified - b.file.lastModified || a.file.name.localeCompare(b.file.name)
+            a.lastModified - b.lastModified || a.name.localeCompare(b.name)
           ))
-          onNewScreenshotsRef.current(candidates.map(c => c.file))
+          onNewScreenshotsRef.current(candidates)
         }
       } while (pendingRescanRef.current && isWatchingRef.current)
     } catch (err: unknown) {
@@ -284,63 +278,26 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
     }
   }, [stopWatching])
 
-  const readClipboardImages = useCallback(async (seedOnly = false): Promise<boolean> => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.read) return false
-    try {
-      const items = await navigator.clipboard.read()
-      clipboardAllowedRef.current = true
-      const files: File[] = []
-
-      for (const item of items) {
-        const imageType = item.types.find(t => t.startsWith('image/'))
-        if (!imageType) continue
-        const blob = await item.getType(imageType)
-        const sig = await getBlobSignature(blob)
-        if (seenClipboardSigsRef.current.has(sig)) continue
-        seenClipboardSigsRef.current.add(sig)
-        if (!seedOnly) {
-          const ext = imageType.includes('jpeg') ? 'jpg' : imageType.includes('webp') ? 'webp' : 'png'
-          files.push(new File([blob], `screenshot_${Date.now()}.${ext}`, {
-            type: imageType,
-            lastModified: Date.now()
-          }))
-        }
-      }
-
-      if (files.length > 0 && isWatchingRef.current) {
-        onNewScreenshotsRef.current(files)
-      }
-      return true
-    } catch {
-      return false
-    }
-  }, [])
-
   const snapshotExistingFiles = useCallback(async (handle: DirHandleLike) => {
     const baseline = new Set<string>()
     for await (const entry of handle.values()) {
       if (entry.kind !== 'file' || !isValidImageName(entry.name)) continue
-      const file = await (entry as FileHandleLike).getFile()
-      baseline.add(getFileKey(entry.name, file))
+      baseline.add(entry.name)
     }
-    seenKeysRef.current = baseline
+    seenNamesRef.current = baseline
     decodeRetriesRef.current.clear()
   }, [])
 
-  const startClipboardFallback = useCallback(async (): Promise<boolean> => {
+  const startManualFallback = useCallback((): boolean => {
     stopWatching()
     sessionStartedAtRef.current = Date.now()
-    seenKeysRef.current = new Set()
-    seenClipboardSigsRef.current = new Set()
-    clipboardAllowedRef.current = false
+    seenNamesRef.current = new Set()
+    seenSignaturesRef.current = new Set()
     setError(null)
-
-    // Snapshot whatever is currently in the clipboard so old copies are ignored
-    await readClipboardImages(true)
 
     isWatchingRef.current = true
     setIsWatching(true)
-    setWatchMode('clipboard')
+    setWatchMode('manual_fallback')
 
     const handlePaste = async (e: ClipboardEvent) => {
       if (!isWatchingRef.current || !e.clipboardData) return
@@ -350,8 +307,8 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
         const file = item.getAsFile()
         if (!file) continue
         const sig = await getBlobSignature(file)
-        if (seenClipboardSigsRef.current.has(sig)) continue
-        seenClipboardSigsRef.current.add(sig)
+        if (seenSignaturesRef.current.has(sig)) continue
+        seenSignaturesRef.current.add(sig)
         pastedFiles.push(file)
       }
       if (pastedFiles.length > 0 && isWatchingRef.current) {
@@ -359,46 +316,42 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
       }
     }
 
-    const handleFocusOrVisible = () => {
-      if (document.visibilityState === 'visible' && isWatchingRef.current) {
-        void readClipboardImages(false)
-      }
-    }
-
     window.addEventListener('paste', handlePaste)
-    window.addEventListener('focus', handleFocusOrVisible)
-    document.addEventListener('visibilitychange', handleFocusOrVisible)
     cleanupListenersRef.current = () => {
       window.removeEventListener('paste', handlePaste)
-      window.removeEventListener('focus', handleFocusOrVisible)
-      document.removeEventListener('visibilitychange', handleFocusOrVisible)
     }
 
     return true
-  }, [readClipboardImages, stopWatching])
+  }, [stopWatching])
 
-  const importFallbackDirectoryFiles = useCallback((files: FileList | File[]) => {
+  const importFallbackDirectoryFiles = useCallback(async (files: FileList | File[]) => {
     const startMs = sessionStartedAtRef.current
     const candidates = Array.from(files)
       .filter(f => isValidImageName(f.name) && f.size > 0)
       .filter(f => {
-        const key = getFileKey(f.name, f)
-        if (seenKeysRef.current.has(key)) return false
-        return startMs === 0 || f.lastModified >= startMs - 2000
+        if (seenNamesRef.current.has(f.name)) return false
+        return startMs === 0 || f.lastModified >= startMs - 3000
       })
       .sort((a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name))
 
-    if (candidates.length === 0) return
+    const accepted: File[] = []
     for (const file of candidates) {
-      seenKeysRef.current.add(getFileKey(file.name, file))
+      seenNamesRef.current.add(file.name)
+      const sig = await getBlobSignature(file)
+      if (seenSignaturesRef.current.has(sig)) continue
+      seenSignaturesRef.current.add(sig)
+      accepted.push(file)
     }
-    onNewScreenshotsRef.current(candidates)
+
+    if (accepted.length > 0) {
+      onNewScreenshotsRef.current(accepted)
+    }
   }, [])
 
   const startWatching = useCallback(async (options?: { forcePick?: boolean }): Promise<boolean> => {
     const win = window as WindowWithDirectoryPicker
     if (typeof win.showDirectoryPicker !== 'function') {
-      return startClipboardFallback()
+      return startManualFallback()
     }
 
     setError(null)
@@ -475,7 +428,7 @@ export function useScreenshotWatcher({ onNewScreenshots }: UseScreenshotWatcherO
     }
 
     return false
-  }, [scanDirectory, snapshotExistingFiles, startClipboardFallback, stopWatching])
+  }, [scanDirectory, snapshotExistingFiles, startManualFallback, stopWatching])
 
   return {
     isSupported,

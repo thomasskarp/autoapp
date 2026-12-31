@@ -1147,26 +1147,38 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
               onClick={handleToggleScreenshots}
               aria-pressed={isWatching}
               className={`border-2 rounded-xl p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all text-center group disabled:opacity-50 disabled:cursor-not-allowed ${
-                isWatching
+                isWatching && watchMode === 'directory'
                   ? 'border-[#10B981] bg-[#10B98115] hover:bg-[#10B98120] shadow-[0_0_20px_rgba(16,185,129,0.15)]'
-                  : 'border-dashed border-[#2A334B] hover:border-[#10B981] bg-[#0E121B]/60 hover:bg-[#101C1B]'
+                  : isWatching && watchMode === 'manual_fallback'
+                    ? 'border-[#F59E0B] bg-[#F59E0B14] hover:bg-[#F59E0B1F]'
+                    : 'border-dashed border-[#2A334B] hover:border-[#10B981] bg-[#0E121B]/60 hover:bg-[#101C1B]'
               }`}>
               <div className={`relative w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${
-                isWatching ? 'bg-[#10B98125] text-[#34D399]' : 'bg-[#162825] text-[#34D399]'
+                isWatching && watchMode === 'manual_fallback'
+                  ? 'bg-[#F59E0B25] text-[#FBBF24]'
+                  : isWatching
+                    ? 'bg-[#10B98125] text-[#34D399]'
+                    : 'bg-[#162825] text-[#34D399]'
               }`}>
                 <Camera size={19} />
-                {isWatching && (
+                {isWatching && watchMode === 'directory' && (
                   <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#10B981] animate-ping" />
                 )}
               </div>
               <div>
                 <p className="text-xs font-bold text-white flex items-center justify-center gap-1.5">
-                  <span>{isWatching ? 'Screenshots activos' : 'Screenshots'}</span>
+                  <span>
+                    {isWatching && watchMode === 'directory'
+                      ? 'Screenshots activos'
+                      : isWatching && watchMode === 'manual_fallback'
+                        ? 'Esperando capturas'
+                        : 'Screenshots'}
+                  </span>
                 </p>
                 <p className="text-[11px] text-[#8B8FA8] mt-0.5">
                   {isWatching
-                    ? watchMode === 'clipboard'
-                      ? 'Pegá o volvé con Impr Pant (clic para pausar)'
+                    ? watchMode === 'manual_fallback'
+                      ? 'Al volver usá "Traer capturas" o Ctrl+V'
                       : 'Sacá con Win + Impr Pant (clic para pausar)'
                     : folderName
                       ? `Auto-importar de "${folderName}"`
@@ -1195,7 +1207,7 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             className="hidden"
             {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
             onChange={e => {
-              if (e.target.files) importFallbackDirectoryFiles(e.target.files)
+              if (e.target.files) void importFallbackDirectoryFiles(e.target.files)
               e.target.value = ''
             }}
           />
@@ -1221,36 +1233,37 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
               </div>
             )}
 
-            {isWatching && watchMode === 'clipboard' && (
-              <div className="px-3 py-2.5 rounded-xl bg-[#10B98114] border border-[#10B98140] flex flex-col gap-2 text-[11px] text-[#A7F3D0]">
+            {isWatching && watchMode === 'manual_fallback' && (
+              <div className="px-3 py-2.5 rounded-xl bg-[#F59E0B12] border border-[#F59E0B45] flex flex-col gap-2 text-[11px] text-[#FDE68A]">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-2 h-2 rounded-full bg-[#10B981] flex-shrink-0 animate-pulse" />
-                    <span>
-                      Modo Screenshots activo · usá <strong>Impr Pant</strong> / <strong>Win+Shift+S</strong> (o <strong>Ctrl+V</strong> acá) — faltan {Math.max(0, MAX_BOOK_PHOTOS - draftPhotos.length)}
-                    </span>
-                  </div>
+                  <span>
+                    {isBrave
+                      ? 'Brave bloquea la lectura automática de carpetas por defecto. Sacá tus capturas con Win + Impr Pant y al volver tocá:'
+                      : 'Este navegador bloquea la lectura continua de carpetas. Sacá tus capturas y al volver tocá:'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => fallbackDirInputRef.current?.click()}
                     disabled={isUploading}
-                    className="text-[10px] font-bold text-[#34D399] hover:underline flex items-center gap-1 flex-shrink-0 cursor-pointer">
-                    <FolderOpen size={11} />
-                    <span>Importar carpeta</span>
+                    className="px-2.5 py-1 rounded-lg bg-[#10B981] hover:bg-[#059669] text-black text-[11px] font-extrabold flex items-center gap-1.5 flex-shrink-0 cursor-pointer shadow">
+                    <FolderOpen size={12} />
+                    <span>Traer capturas</span>
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#10B98130] text-[10px] text-[#CBD5E1]">
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#F59E0B25] text-[10px] text-[#CBD5E1]">
                   <span>
                     {isBrave
-                      ? 'En Brave, para auto-importar directo con Win + Impr Pant activá brave://flags/#file-system-access-api → Enabled.'
-                      : 'Este navegador bloquea la lectura continua de carpetas (en Chrome/Edge o Brave con flag funciona directo con Win + Impr Pant).'}
+                      ? 'Para que entren solas sin hacer clic en "Traer capturas", activá brave://flags/#file-system-access-api → Enabled y reiniciá Brave (o abrí AutoApp en Chrome/Edge).'
+                      : 'Tip: en Chrome o Edge la importación desde tu carpeta Screenshots es 100% automática. También podés pegar con Ctrl+V.'}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyBraveFlag()}
-                    className="px-2 py-0.5 rounded bg-[#1E293B] hover:bg-[#334155] text-[#38BDF8] font-bold flex-shrink-0 cursor-pointer">
-                    {copiedFlagUrl ? '¡Copiado!' : 'Copiar flag'}
-                  </button>
+                  {isBrave && (
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyBraveFlag()}
+                      className="px-2 py-0.5 rounded bg-[#1E293B] hover:bg-[#334155] text-[#38BDF8] font-bold flex-shrink-0 cursor-pointer">
+                      {copiedFlagUrl ? '¡Copiado!' : 'Copiar flag'}
+                    </button>
+                  )}
                 </div>
               </div>
             )}
