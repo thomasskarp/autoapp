@@ -855,10 +855,12 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
   const [bookName, setBookName] = useState('Book Exterior')
   const [draftPhotos, setDraftPhotos] = useState<BookDraftPhoto[]>([])
   const [limitNotice, setLimitNotice] = useState<string | null>(null)
+  const [copiedFlagUrl, setCopiedFlagUrl] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const fallbackDirInputRef = useRef<HTMLInputElement | null>(null)
   const draftPhotosRef = useRef<BookDraftPhoto[]>([])
   const hasSubmittedRef = useRef(false)
   const importQueueRef = useRef<Promise<void>>(Promise.resolve())
@@ -871,11 +873,14 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
 
   const {
     isSupported: isWatcherSupported,
+    isBrave,
     isWatching,
+    watchMode,
     folderName,
     error: watcherError,
     startWatching,
-    stopWatching
+    stopWatching,
+    importFallbackDirectoryFiles
   } = useScreenshotWatcher({
     onNewScreenshots: (files) => enqueuePhotosRef.current(files, 'screenshot')
   })
@@ -1038,6 +1043,16 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
 
   const handleSave = () => saveBookPhotos(draftPhotosRef.current, false)
 
+  const handleCopyBraveFlag = async () => {
+    try {
+      await navigator.clipboard.writeText('brave://flags/#file-system-access-api')
+      setCopiedFlagUrl(true)
+      setTimeout(() => setCopiedFlagUrl(false), 2500)
+    } catch {
+      // Clipboard write may fail in restricted contexts
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in"
@@ -1128,7 +1143,7 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             {/* Botón 2: Captura automática desde carpeta Screenshots */}
             <button
               type="button"
-              disabled={isUploading || !isWatcherSupported}
+              disabled={isUploading}
               onClick={handleToggleScreenshots}
               aria-pressed={isWatching}
               className={`border-2 rounded-xl p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all text-center group disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -1150,7 +1165,9 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
                 </p>
                 <p className="text-[11px] text-[#8B8FA8] mt-0.5">
                   {isWatching
-                    ? 'Sacá con Win + Impr Pant (clic para pausar)'
+                    ? watchMode === 'clipboard'
+                      ? 'Pegá o volvé con Impr Pant (clic para pausar)'
+                      : 'Sacá con Win + Impr Pant (clic para pausar)'
                     : folderName
                       ? `Auto-importar de "${folderName}"`
                       : 'Auto-importar nuevas capturas'}
@@ -1171,9 +1188,21 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             }}
           />
 
+          <input
+            ref={fallbackDirInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: '', directory: '' } as React.InputHTMLAttributes<HTMLInputElement>)}
+            onChange={e => {
+              if (e.target.files) importFallbackDirectoryFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+
           {/* Estado en vivo de la captura de Screenshots */}
           <div aria-live="polite" className="flex flex-col gap-1.5">
-            {isWatching && (
+            {isWatching && watchMode === 'directory' && (
               <div className="px-3 py-2 rounded-xl bg-[#10B98114] border border-[#10B98140] flex items-center justify-between gap-2 text-[11px] text-[#A7F3D0]">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2 h-2 rounded-full bg-[#10B981] flex-shrink-0 animate-pulse" />
@@ -1189,6 +1218,40 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
                   <FolderOpen size={11} />
                   <span>Cambiar carpeta</span>
                 </button>
+              </div>
+            )}
+
+            {isWatching && watchMode === 'clipboard' && (
+              <div className="px-3 py-2.5 rounded-xl bg-[#10B98114] border border-[#10B98140] flex flex-col gap-2 text-[11px] text-[#A7F3D0]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-2 h-2 rounded-full bg-[#10B981] flex-shrink-0 animate-pulse" />
+                    <span>
+                      Modo Screenshots activo · usá <strong>Impr Pant</strong> / <strong>Win+Shift+S</strong> (o <strong>Ctrl+V</strong> acá) — faltan {Math.max(0, MAX_BOOK_PHOTOS - draftPhotos.length)}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fallbackDirInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="text-[10px] font-bold text-[#34D399] hover:underline flex items-center gap-1 flex-shrink-0 cursor-pointer">
+                    <FolderOpen size={11} />
+                    <span>Importar carpeta</span>
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[#10B98130] text-[10px] text-[#CBD5E1]">
+                  <span>
+                    {isBrave
+                      ? 'En Brave, para auto-importar directo con Win + Impr Pant activá brave://flags/#file-system-access-api → Enabled.'
+                      : 'Este navegador bloquea la lectura continua de carpetas (en Chrome/Edge o Brave con flag funciona directo con Win + Impr Pant).'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyBraveFlag()}
+                    className="px-2 py-0.5 rounded bg-[#1E293B] hover:bg-[#334155] text-[#38BDF8] font-bold flex-shrink-0 cursor-pointer">
+                    {copiedFlagUrl ? '¡Copiado!' : 'Copiar flag'}
+                  </button>
+                </div>
               </div>
             )}
 
