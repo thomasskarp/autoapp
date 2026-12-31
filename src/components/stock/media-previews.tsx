@@ -5,10 +5,11 @@ import {
   Download, Copy, CheckCircle2, Upload, ChevronLeft, ChevronRight,
   Play, Pause, Volume2, VolumeX, Loader2, Sparkles, X, Plus, Trash2,
   Film, Video as VideoIcon, Image as ImageIcon, Star, Check, Smartphone,
-  Layers, Maximize2
+  Layers, Maximize2, Camera, FolderOpen
 } from 'lucide-react'
 import { Vehicle } from '@/lib/supabase/types'
 import { VehiclePhotoBook, VehicleReelItem, VehicleVideoItem } from './vehicle-media-books'
+import { useScreenshotWatcher } from './use-screenshot-watcher'
 
 // ─── PHOTO BOOK PREVIEW COMPONENT ───────────────────────────────────────────────
 
@@ -834,52 +835,78 @@ const compressImageForUpload = async (file: File): Promise<Blob> => {
   })
 }
 
+const MAX_BOOK_PHOTOS = 10
+
+interface BookDraftPhoto {
+  id: string
+  file: File
+  preview: string
+}
+
+const readFileAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = (e) => resolve((e.target?.result as string) || '')
+    reader.onerror = () => resolve('')
+    reader.readAsDataURL(file)
+  })
+
 export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModalProps) {
   const [bookName, setBookName] = useState('Book Exterior')
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
-  const [previews, setPreviews] = useState<string[]>([])
+  const [draftPhotos, setDraftPhotos] = useState<BookDraftPhoto[]>([])
+  const [limitNotice, setLimitNotice] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<string | null>(null)
+
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const draftPhotosRef = useRef<BookDraftPhoto[]>([])
+  const hasSubmittedRef = useRef(false)
+  const importQueueRef = useRef<Promise<void>>(Promise.resolve())
+  const bookNameRef = useRef(bookName)
+  const enqueuePhotosRef = useRef<(files: FileList | File[], source: 'picker' | 'screenshot') => void>(() => {})
 
-  const handleFilesSelected = (files: FileList | File[]) => {
-    const list = Array.from(files).filter(f => f.type.startsWith('image/'))
-    if (list.length === 0) return
+  useEffect(() => {
+    bookNameRef.current = bookName
+  }, [bookName])
 
-    setSelectedFiles(prev => [...prev, ...list])
-    list.forEach(file => {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        if (e.target?.result) {
-          setPreviews(prev => [...prev, e.target!.result as string])
-        }
-      }
-      reader.readAsDataURL(file)
-    })
-  }
+  const {
+    isSupported: isWatcherSupported,
+    isWatching,
+    folderName,
+    error: watcherError,
+    startWatching,
+    stopWatching
+  } = useScreenshotWatcher({
+    onNewScreenshots: (files) => enqueuePhotosRef.current(files, 'screenshot')
+  })
 
-  const handleRemovePreview = (index: number) => {
-    setSelectedFiles(prev => prev.filter((_, i) => i !== index))
-    setPreviews(prev => prev.filter((_, i) => i !== index))
-  }
+  const saveBookPhotos = async (photosToSave: BookDraftPhoto[], isAuto = false) => {
+    if (hasSubmittedRef.current) return
 
-  const handleSave = async () => {
-    if (!bookName.trim()) {
+    const resolvedName = bookNameRef.current.trim() || (isAuto ? 'Book Exterior' : '')
+    if (!resolvedName) {
       alert('Por favor ingresá un nombre para este book (ej: Book Exterior, Book 2).')
       return
     }
-    if (selectedFiles.length === 0) {
-      alert('Por favor seleccioná al menos 1 foto para el book.')
+    if (photosToSave.length === 0) {
+      if (!isAuto) alert('Por favor seleccioná al menos 1 foto para el book.')
       return
     }
+
+    hasSubmittedRef.current = true
+    stopWatching()
 
     try {
       setIsUploading(true)
       const uploadedUrls: string[] = []
 
-      for (let i = 0; i < selectedFiles.length; i++) {
-        setUploadProgress(`Procesando y subiendo foto ${i + 1} de ${selectedFiles.length}...`)
-        const file = selectedFiles[i]
+      for (let i = 0; i < photosToSave.length; i++) {
+        setUploadProgress(
+          isAuto
+            ? `10/10 listas — subiendo foto ${i + 1} de ${photosToSave.length}...`
+            : `Procesando y subiendo foto ${i + 1} de ${photosToSave.length}...`
+        )
+        const { file, preview } = photosToSave[i]
 
         // Comprimir optimizadamente en el cliente (ideal para fotos de celular que pesan 5-15MB)
         const compressedBlob = await compressImageForUpload(file)
@@ -898,38 +925,134 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
           if (data.success && data.publicUrl) {
             uploadedUrls.push(data.publicUrl)
           } else {
-            uploadedUrls.push(previews[i] || '')
+            uploadedUrls.push(preview || '')
           }
-        } catch (err) {
-          uploadedUrls.push(previews[i] || '')
+        } catch {
+          uploadedUrls.push(preview || '')
         }
       }
 
       onSaveBook({
-        name: bookName.trim(),
+        name: resolvedName,
         photos: uploadedUrls.filter(Boolean)
       })
       onClose()
-    } catch (err: any) {
-      alert('Error guardando el book: ' + err.message)
+    } catch (err: unknown) {
+      hasSubmittedRef.current = false
+      const message = err instanceof Error ? err.message : 'Error desconocido'
+      alert('Error guardando el book: ' + message)
     } finally {
       setIsUploading(false)
       setUploadProgress(null)
     }
   }
 
+  const saveBookPhotosRef = useRef(saveBookPhotos)
+  useEffect(() => {
+    saveBookPhotosRef.current = saveBookPhotos
+  })
+
+  const enqueuePhotos = (files: FileList | File[], source: 'picker' | 'screenshot') => {
+    const validFiles = Array.from(files).filter(
+      f => f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)
+    )
+    if (validFiles.length === 0) return
+
+    importQueueRef.current = importQueueRef.current.then(async () => {
+      if (hasSubmittedRef.current) return
+
+      const current = draftPhotosRef.current
+      const remaining = MAX_BOOK_PHOTOS - current.length
+      if (remaining <= 0) {
+        setLimitNotice(`Se alcanzó el límite máximo de ${MAX_BOOK_PHOTOS} fotos por book.`)
+        return
+      }
+
+      const accepted = validFiles.slice(0, remaining)
+      if (validFiles.length > remaining) {
+        setLimitNotice(`Máximo ${MAX_BOOK_PHOTOS} fotos por book: se agregaron ${accepted.length} de ${validFiles.length}.`)
+      } else {
+        setLimitNotice(null)
+      }
+
+      const newEntries: BookDraftPhoto[] = await Promise.all(
+        accepted.map(async (file, idx) => ({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${idx}`,
+          file,
+          preview: await readFileAsDataUrl(file)
+        }))
+      )
+
+      if (hasSubmittedRef.current) return
+
+      const next = [...draftPhotosRef.current, ...newEntries].slice(0, MAX_BOOK_PHOTOS)
+      draftPhotosRef.current = next
+      setDraftPhotos(next)
+
+      if (source === 'screenshot' && next.length >= MAX_BOOK_PHOTOS) {
+        setLimitNotice(`¡${MAX_BOOK_PHOTOS} screenshots listos! Guardando el book automáticamente...`)
+        await saveBookPhotosRef.current(next, true)
+      }
+    })
+  }
+
+  useEffect(() => {
+    enqueuePhotosRef.current = enqueuePhotos
+  })
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isUploading) {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isUploading, onClose])
+
+  const handleRemovePreview = (index: number) => {
+    const next = draftPhotosRef.current.filter((_, i) => i !== index)
+    draftPhotosRef.current = next
+    setDraftPhotos(next)
+    setLimitNotice(null)
+  }
+
+  const handleClearAll = () => {
+    draftPhotosRef.current = []
+    setDraftPhotos([])
+    setLimitNotice(null)
+  }
+
+  const handleToggleScreenshots = async () => {
+    if (isUploading) return
+    if (isWatching) {
+      stopWatching()
+      return
+    }
+    if (draftPhotosRef.current.length >= MAX_BOOK_PHOTOS) {
+      setLimitNotice(`Ya tenés ${MAX_BOOK_PHOTOS} fotos cargadas (límite por book).`)
+      return
+    }
+    await startWatching()
+  }
+
+  const handleSave = () => saveBookPhotos(draftPhotosRef.current, false)
+
   return (
     <div
       className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in"
-      onClick={onClose}>
+      onClick={() => { if (!isUploading) onClose() }}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="book-upload-modal-title"
         className="w-full max-w-lg bg-[#13161F] border border-[#2A2F45] rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-col gap-4 text-left"
         onClick={e => e.stopPropagation()}>
         
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-[#1F2337]">
           <div>
-            <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+            <h3 id="book-upload-modal-title" className="text-base font-extrabold text-white flex items-center gap-2">
               <Layers size={18} className="text-[#38BDF8]" />
               <span>Cargar Nuevo Book de Fotos</span>
             </h3>
@@ -938,21 +1061,26 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             </p>
           </div>
           <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-[#1E2130] text-[#8B8FA8] hover:text-white flex items-center justify-center transition-colors">
+            type="button"
+            onClick={() => { if (!isUploading) onClose() }}
+            disabled={isUploading}
+            aria-label="Cerrar modal"
+            className="w-8 h-8 rounded-lg bg-[#1E2130] text-[#8B8FA8] hover:text-white flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer">
             <X size={16} />
           </button>
         </div>
 
         {/* Book Name */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-bold text-[#A0A5BD]">Nombre del Book</label>
+          <label htmlFor="book-name-input" className="text-xs font-bold text-[#A0A5BD]">Nombre del Book</label>
           <input
+            id="book-name-input"
             type="text"
             value={bookName}
             onChange={e => setBookName(e.target.value)}
+            disabled={isUploading}
             placeholder="ej: Book Exterior, Book Interior, Book 2"
-            className="w-full bg-[#0B0D13] border border-[#2A2F45] focus:border-[#38BDF8] rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none transition-colors"
+            className="w-full bg-[#0B0D13] border border-[#2A2F45] focus:border-[#38BDF8] rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white focus:outline-none transition-colors disabled:opacity-60"
           />
 
           {/* Quick Suggestions */}
@@ -961,8 +1089,9 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
               <button
                 key={sug}
                 type="button"
+                disabled={isUploading}
                 onClick={() => setBookName(sug)}
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all ${
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                   bookName === sug
                     ? 'bg-[#38BDF8] text-black border-[#38BDF8]'
                     : 'bg-[#1A1F2C] text-[#8B8FA8] hover:text-white border-[#2A2F45]'
@@ -973,19 +1102,61 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
           </div>
         </div>
 
-        {/* Upload Dropzone */}
-        <div className="flex flex-col gap-1.5">
-          <label className="text-xs font-bold text-[#A0A5BD]">Fotos del Book</label>
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="border-2 border-dashed border-[#2A334B] hover:border-[#38BDF8] bg-[#0E121B]/60 hover:bg-[#141A28] rounded-xl p-6 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all text-center group">
-            <div className="w-10 h-10 rounded-xl bg-[#1E2638] text-[#38BDF8] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <Upload size={20} />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-white">Hacé clic para seleccionar fotos</p>
-              <p className="text-[11px] text-[#8B8FA8] mt-0.5">Podés seleccionar múltiples archivos (PNG, JPG, WEBP)</p>
-            </div>
+        {/* Upload Dropzone + Screenshots Auto-Capture */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-[#A0A5BD]">Fotos del Book</label>
+            <span className="text-[11px] font-semibold text-[#8B8FA8]">Máximo {MAX_BOOK_PHOTOS} fotos por book</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Botón 1: Selector clásico de archivos */}
+            <button
+              type="button"
+              disabled={isUploading || draftPhotos.length >= MAX_BOOK_PHOTOS}
+              onClick={() => fileInputRef.current?.click()}
+              className="border-2 border-dashed border-[#2A334B] hover:border-[#38BDF8] bg-[#0E121B]/60 hover:bg-[#141A28] rounded-xl p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all text-center group disabled:opacity-50 disabled:cursor-not-allowed">
+              <div className="w-10 h-10 rounded-xl bg-[#1E2638] text-[#38BDF8] flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Upload size={19} />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-white">Seleccionar fotos</p>
+                <p className="text-[11px] text-[#8B8FA8] mt-0.5">PNG, JPG, WEBP desde archivos</p>
+              </div>
+            </button>
+
+            {/* Botón 2: Captura automática desde carpeta Screenshots */}
+            <button
+              type="button"
+              disabled={isUploading || !isWatcherSupported}
+              onClick={handleToggleScreenshots}
+              aria-pressed={isWatching}
+              className={`border-2 rounded-xl p-4 flex flex-col items-center justify-center gap-2 cursor-pointer transition-all text-center group disabled:opacity-50 disabled:cursor-not-allowed ${
+                isWatching
+                  ? 'border-[#10B981] bg-[#10B98115] hover:bg-[#10B98120] shadow-[0_0_20px_rgba(16,185,129,0.15)]'
+                  : 'border-dashed border-[#2A334B] hover:border-[#10B981] bg-[#0E121B]/60 hover:bg-[#101C1B]'
+              }`}>
+              <div className={`relative w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform ${
+                isWatching ? 'bg-[#10B98125] text-[#34D399]' : 'bg-[#162825] text-[#34D399]'
+              }`}>
+                <Camera size={19} />
+                {isWatching && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#10B981] animate-ping" />
+                )}
+              </div>
+              <div>
+                <p className="text-xs font-bold text-white flex items-center justify-center gap-1.5">
+                  <span>{isWatching ? 'Screenshots activos' : 'Screenshots'}</span>
+                </p>
+                <p className="text-[11px] text-[#8B8FA8] mt-0.5">
+                  {isWatching
+                    ? 'Sacá con Win + Impr Pant (clic para pausar)'
+                    : folderName
+                      ? `Auto-importar de "${folderName}"`
+                      : 'Auto-importar nuevas capturas'}
+                </p>
+              </div>
+            </button>
           </div>
 
           <input
@@ -995,32 +1166,85 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             accept="image/png, image/jpeg, image/webp"
             className="hidden"
             onChange={e => {
-              if (e.target.files) handleFilesSelected(e.target.files)
+              if (e.target.files) enqueuePhotos(e.target.files, 'picker')
+              e.target.value = ''
             }}
           />
+
+          {/* Estado en vivo de la captura de Screenshots */}
+          <div aria-live="polite" className="flex flex-col gap-1.5">
+            {isWatching && (
+              <div className="px-3 py-2 rounded-xl bg-[#10B98114] border border-[#10B98140] flex items-center justify-between gap-2 text-[11px] text-[#A7F3D0]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-[#10B981] flex-shrink-0 animate-pulse" />
+                  <span className="truncate">
+                    Escuchando <strong>{folderName}</strong> · faltan {Math.max(0, MAX_BOOK_PHOTOS - draftPhotos.length)} para auto-guardar
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void startWatching({ forcePick: true })}
+                  disabled={isUploading}
+                  className="text-[10px] font-bold text-[#34D399] hover:underline flex items-center gap-1 flex-shrink-0 cursor-pointer">
+                  <FolderOpen size={11} />
+                  <span>Cambiar carpeta</span>
+                </button>
+              </div>
+            )}
+
+            {!isWatching && folderName && isWatcherSupported && !watcherError && (
+              <div className="flex items-center justify-between px-1 text-[11px] text-[#8B8FA8]">
+                <span>Carpeta vinculada: <strong className="text-[#CBD5E1]">{folderName}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => void startWatching({ forcePick: true })}
+                  disabled={isUploading}
+                  className="text-[#38BDF8] hover:underline cursor-pointer">
+                  Cambiar carpeta
+                </button>
+              </div>
+            )}
+
+            {watcherError && (
+              <p role="alert" className="text-[11px] font-semibold text-[#FCA5A5] bg-[#EF444415] border border-[#EF444435] rounded-lg px-3 py-1.5">
+                {watcherError}
+              </p>
+            )}
+
+            {limitNotice && (
+              <p className="text-[11px] font-semibold text-[#FDE68A] bg-[#F59E0B15] border border-[#F59E0B35] rounded-lg px-3 py-1.5">
+                {limitNotice}
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Selected Photos Grid Preview */}
-        {previews.length > 0 && (
+        {draftPhotos.length > 0 && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-[#86EFAC]">{previews.length} {previews.length === 1 ? 'foto seleccionada' : 'fotos seleccionadas'}</span>
+              <span className="font-bold text-[#86EFAC]">
+                {draftPhotos.length} de {MAX_BOOK_PHOTOS} {draftPhotos.length === 1 ? 'foto seleccionada' : 'fotos seleccionadas'}
+              </span>
               <button
                 type="button"
-                onClick={() => { setSelectedFiles([]); setPreviews([]) }}
-                className="text-[11px] text-[#EF4444] hover:underline">
+                disabled={isUploading}
+                onClick={handleClearAll}
+                className="text-[11px] text-[#EF4444] hover:underline cursor-pointer disabled:opacity-50">
                 Limpiar todas
               </button>
             </div>
 
             <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-36 overflow-y-auto custom-scrollbar p-1 bg-[#0B0D13] rounded-xl border border-[#1F2337]">
-              {previews.map((src, idx) => (
-                <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-[#2A2F45] group">
-                  <img src={src} alt="" className="w-full h-full object-cover" />
+              {draftPhotos.map((item, idx) => (
+                <div key={item.id} className="relative aspect-square rounded-lg overflow-hidden border border-[#2A2F45] group">
+                  <img src={item.preview} alt={`Foto ${idx + 1} del book`} className="w-full h-full object-cover" />
                   <button
                     type="button"
+                    disabled={isUploading}
                     onClick={() => handleRemovePreview(idx)}
-                    className="absolute top-1 right-1 w-5 h-5 rounded bg-black/80 hover:bg-[#EF4444] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    aria-label={`Quitar foto ${idx + 1}`}
+                    className="absolute top-1 right-1 w-5 h-5 rounded bg-black/80 hover:bg-[#EF4444] text-white flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer">
                     <X size={10} />
                   </button>
                   {idx === 0 && (
@@ -1038,15 +1262,16 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
         <div className="flex items-center justify-between gap-3 pt-3 border-t border-[#1F2337] mt-1">
           <button
             type="button"
+            disabled={isUploading}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-[#8B8FA8] hover:bg-[#1E2130] transition-colors">
+            className="px-4 py-2 rounded-xl text-xs font-bold text-[#8B8FA8] hover:bg-[#1E2130] transition-colors cursor-pointer disabled:opacity-50">
             Cancelar
           </button>
 
           <button
             type="button"
             onClick={handleSave}
-            disabled={isUploading || selectedFiles.length === 0}
+            disabled={isUploading || draftPhotos.length === 0}
             className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-[#2563EB] hover:bg-[#1D4ED8] text-white shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50">
             {isUploading ? (
               <>
@@ -1056,7 +1281,7 @@ export function BookUploadModal({ vehicle, onClose, onSaveBook }: BookUploadModa
             ) : (
               <>
                 <Plus size={14} />
-                <span>Crear Book ({selectedFiles.length} fotos)</span>
+                <span>Crear Book ({draftPhotos.length}/{MAX_BOOK_PHOTOS} fotos)</span>
               </>
             )}
           </button>
